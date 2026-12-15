@@ -46,7 +46,7 @@
       this.name = name; this.clockSrc = clockSrc;          // κανάλι CTC που δίνει το ρολόι baud
       this.wr = new Uint8Array(8); this.ptr = 0;
       this.rxFifo = []; this.rxQueue = []; this.rxTimer = 0; this.overrun = false;
-      this.txBusy = 0; this.txByte = null; this.onTx = null; this.allSent = true;
+      this.txBusy = 0; this.txByte = null; this.txBuf = null; this.onTx = null; this.allSent = true;
     }
     // κύκλοι CPU ανά χαρακτήρα, από το CTC (x16) και το WR4 (parity, stop bits)
     charCycles() {
@@ -72,11 +72,14 @@
       if (p === 1) return (this.allSent ? 1 : 0) | (this.overrun ? 0x20 : 0);
       if (p === 2) return 0;
       // RR0: b0 Rx available, b2 Tx empty, b3 DCD, b5 CTS
-      return (this.rxFifo.length ? 1 : 0) | (this.txBusy > 0 ? 0 : 4) | 0x08 | 0x20;
+      return (this.rxFifo.length ? 1 : 0) | (this.txBuf !== null ? 0 : 4) | 0x08 | 0x20;
     }
+    // Όπως στο Z80 SIO: buffer 1 χαρακτήρα + shift register. Το RR0 bit 2 (Tx empty) αφορά τον buffer.
+    // Εγγραφή με γεμάτο buffer σβήνει τον χαρακτήρα που περίμενε (όπως στο πραγματικό chip).
     writeData(v) {
-      if (this.txBusy > 0) return;                       // ο κώδικας ελέγχει πάντα το RR0 πριν
-      this.txByte = v; this.txBusy = this.charCycles(); this.allSent = false;
+      this.allSent = false;
+      if (this.txBusy > 0) { if (this.txBuf !== null) this.txLost = (this.txLost || 0) + 1; this.txBuf = v; return; }
+      this.txByte = v; this.txBusy = this.charCycles();
     }
     readData() { return this.rxFifo.length ? this.rxFifo.shift() : 0; }
     // από έξω (τερματικό, Τοπικός): χαρακτήρες στη γραμμή, παραδίδονται με ρυθμό baud
@@ -84,7 +87,12 @@
     tick(c) {
       if (this.txBusy > 0) {
         this.txBusy -= c;
-        if (this.txBusy <= 0) { this.txBusy = 0; this.allSent = true; const b = this.txByte; this.txByte = null; if (this.onTx) this.onTx(b); }
+        if (this.txBusy <= 0) {
+          const b = this.txByte; this.txByte = null; this.txBusy = 0;
+          if (this.onTx) this.onTx(b);
+          if (this.txBuf !== null) { this.txByte = this.txBuf; this.txBuf = null; this.txBusy = this.charCycles(); }
+          else this.allSent = true;
+        }
       }
       if (this.rxQueue.length) {
         this.rxTimer -= c;
