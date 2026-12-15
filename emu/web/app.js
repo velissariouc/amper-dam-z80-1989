@@ -32,9 +32,15 @@
   const decode = r => Uint8Array.from(atob(r.base64), c => c.charCodeAt(0));
   const roms = { el: decode(window.VERIA_ROM), en: window.VERIA_ROM_EN ? decode(window.VERIA_ROM_EN) : null };
   // Ποια EPROM τρέχει: η αυθεντική ελληνική ή η αγγλική μετάφραση των μηνυμάτων (ίδιος κώδικας)
-  let screens = (new URLSearchParams(location.search).get('screens')) ||
-    (() => { try { return localStorage.getItem('veria-screens'); } catch (e) { return null; } })() ||
-    (lang === 'en' ? 'en' : 'el');
+  // Οι οθόνες ακολουθούν τη γλώσσα της σελίδας. Το κουμπί «Οθόνες» είναι εξαίρεση που θυμάται χωριστά
+  // ανά γλώσσα (π.χ. αγγλική σελίδα με τις αυθεντικές ελληνικές οθόνες).
+  const screensFor = l => {
+    let s = null;
+    try { s = localStorage.getItem('veria-screens-' + l); } catch (e) { /* */ }
+    s = s || l;
+    return roms[s] ? s : 'el';
+  };
+  let screens = new URLSearchParams(location.search).get('screens') || screensFor(lang);
   if (!roms[screens]) screens = 'el';
   const GREEK_SCREENS = () => screens === 'el';
   const term = new VT100(80, 25);
@@ -272,7 +278,10 @@
   }
   $('btnScreens').onclick = () => {
     screens = screens === 'en' ? 'el' : 'en';
-    try { localStorage.setItem('veria-screens', screens); } catch (e) { /* */ }
+    try {
+      if (screens === lang) localStorage.removeItem('veria-screens-' + lang);     // ίδιο με τη γλώσσα: όχι εξαίρεση
+      else localStorage.setItem('veria-screens-' + lang, screens);
+    } catch (e) { /* */ }
     paper += '\n';
     powerOn(); applyLang(); crt.focus();
   };
@@ -302,7 +311,9 @@
   $('btnLang').onclick = () => {
     lang = EN() ? 'el' : 'en';
     try { localStorage.setItem('veria-lang', lang); } catch (e) { /* */ }
-    applyLang();
+    const want = screensFor(lang);
+    if (want !== screens) { screens = want; paper += '\n'; powerOn(); }      // άλλη EPROM: επανεκκίνηση Κεντρικού
+    applyLang(); crt.focus();
   };
 
   buildRTU();
