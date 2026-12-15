@@ -65,11 +65,14 @@
     resetParser() { this.st = 'idle'; this.buf = []; this.pendingDle = false; }
 
     // ------------------------------------------------ υδραυλικό μοντέλο
-    gateFlow(g) {
-      const K = this.p.KAPPA / 16, h = Math.max(0, this.hAn) / 100;
+    // Το νερό ρέει με τη «φυσική» σταθερά K_TRUE. Ο Τοπικός όμως *υπολογίζει* την παροχή με τη
+    // σταθερά K που του έστειλε ο Κεντρικός (KAPPA/16): αυτή αναφέρει (Q_REAL) και με αυτή ελέγχει.
+    gateFlow(g, K = LocalRTU.K_TRUE) {
+      const h = Math.max(0, this.hAn) / 100;
       return K * (g.w / 100) * Math.sqrt(h);
     }
-    get qOut() { return this.gates.reduce((s, g) => s + this.gateFlow(g), 0); }
+    get qOut() { return this.gates.reduce((s, g) => s + this.gateFlow(g), 0); }                   // φυσική
+    get qMeas() { return this.gates.reduce((s, g) => s + this.gateFlow(g, this.p.KAPPA / 16), 0); } // μετρούμενη
 
     tick(dt) {                                   // dt σε δευτερόλεπτα (χρόνος μηχανής)
       const sdt = dt * this.hydroSpeed;
@@ -88,7 +91,7 @@
         if (Math.abs(d) > 0.5) { const s = Math.sign(d) * Math.min(Math.abs(d), sdt * 1); g.w += s; g.move = Math.sign(d); }
       }
       // αυτόματος έλεγχος (ανακατασκευή): μέσος όρος CNT_ME δειγμάτων, κάθε RUNCON λεπτά
-      this.avg.push(q); if (this.avg.length > Math.max(1, this.p.CNT_ME)) this.avg.shift();
+      this.avg.push(this.qMeas); if (this.avg.length > Math.max(1, this.p.CNT_ME)) this.avg.shift();
       this.controlTimer -= sdt;
       if (this.controlTimer <= 0) {
         this.controlTimer = Math.max(5, this.p.RUNCON * 60) / (this.hydroSpeed > 1 ? 1 : 12);   // ×12 πιο γρήγορα για επίδειξη
@@ -102,7 +105,7 @@
       if (!autos.length) return;
       const qAvg = this.avg.reduce((s, v) => s + v, 0) / this.avg.length;
       if (Math.abs(qAvg - this.qSetp) <= this.p.Q_DEAD) return;
-      const manualQ = this.gates.filter(g => !(g.auto && !g.fault)).reduce((s, g) => s + this.gateFlow(g), 0);
+      const manualQ = this.gates.filter(g => !(g.auto && !g.fault)).reduce((s, g) => s + this.gateFlow(g, this.p.KAPPA / 16), 0);
       const K = this.p.KAPPA / 16, h = Math.max(1, this.hAn) / 100;
       let w = Math.max(0, (this.qSetp - manualQ) / autos.length / (K * Math.sqrt(h)) * 100);
       w = Math.min(250, Math.round(w / this.p.SLACK) * this.p.SLACK);
@@ -131,10 +134,10 @@
       if (this.err.sensAn) e2 |= 0x02;
       if (hAn + 3610 < hKat + 3500) e2 |= 0x04;             // ανάντη < κατάντη
       if (this.err.haic) e2 |= 0x08;
-      if (this.qOut + 0.5 < this.qSetp && this.gates.every(g => !g.auto || g.w >= 249.5)) e2 |= 0x40;
+      if (this.qMeas + 0.5 < this.qSetp && this.gates.every(g => !g.auto || g.w >= 249.5)) e2 |= 0x40;
       if (this.restartPulse > 0) e2 |= 0x80;
       if (this.err.generalDown) e3 |= 0x40;
-      return [Math.min(255, Math.round(this.qOut)), Math.min(255, Math.round(this.qSetp)),
+      return [Math.min(255, Math.round(this.qMeas)), Math.min(255, Math.round(this.qSetp)),
         ...this.gates.map(g => Math.round(g.w) & 0xFF),
         lo(hAn), hi(hAn), lo(hKat), hi(hKat), dil, flt, e1, e2, e3, e4];
     }
@@ -205,6 +208,12 @@
       for (let i = 0; i + 2 < body.length; i += 3) {
         const name = PARAMS[body[i]], val = body[i + 1] | ((body[i + 2] & 0x7F) << 8);
         if (!name) continue;
+        const r = LocalRTU.LIMITS[name];
+        if (r && (val < r[0] || val > r[1])) {         // π.χ. μηδενικά από άδεια EEPROM του Κεντρικού
+          this.stats.rejected = (this.stats.rejected || 0) + 1;
+          this.note(`απορρίφθηκε ${name} = ${val} (όρια ${r[0]}–${r[1]})`);
+          continue;
+        }
         this.p[name] = val; this.stats.params++;
         if (name === 'QSETP2') { this.qSetp = val; this.controlTimer = 0; }
         if (name === 'FLTSTA') for (const g of this.gates) g.fault = false;     // αναγνώριση σφαλμάτων
@@ -217,6 +226,10 @@
   }
 
   LocalRTU.crc8 = crc8; LocalRTU.crc16 = crc16;
+  LocalRTU.K_TRUE = 12;          // «φυσική» σταθερά παροχής θύρας (K = 192/16, η αρχική τιμή του Κεντρικού)
+  // Όρια παραμέτρων: KAPPA, Q_DEAD, SLACK, W_20 όπως τα ελέγχει το PARAME.MAC. Τα υπόλοιπα κατά το πλήθος ψηφίων.
+  LocalRTU.LIMITS = { KAPPA: [176, 208], Q_DEAD: [0, 5], SLACK: [1, 6], W_20: [1, 29], MAXBUF: [1, 99],
+    H_KMAX: [1, 999], OFFANA: [1, 999], CNT_ME: [1, 99], RUNCON: [1, 9] };
   root.LocalRTU = LocalRTU;
   if (typeof module !== 'undefined') module.exports = LocalRTU;
 })(typeof window !== 'undefined' ? window : globalThis);

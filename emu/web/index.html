@@ -35,6 +35,7 @@
   .crt.amber #screen { color: var(--amber); text-shadow: 0 0 4px rgba(255,179,71,.5); }
   .crt.amber #screen .r { background: var(--amber); color: #120a00; }
 
+  .nvwarn { margin-top: 12px; border-color: var(--amber); color: #ffe2b8; background: #3a2e1c; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   button, select { background: #34383c; color: var(--text); border: 1px solid #4a4f54; border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer; }
   button:hover { background: #3f4448; }
@@ -78,6 +79,11 @@
     <div class="crt" id="crt" tabindex="0">
       <pre id="screen"></pre>
       <span class="focus-hint" id="focusHint">κάντε κλικ εδώ για πληκτρολόγηση</span>
+    </div>
+    <div class="box nvwarn" id="nvWarn" hidden>
+      ⚠ Η μη πτητική μνήμη (EEPROM) του Κεντρικού είναι <b>άδεια</b>. Στο μενού εκκίνησης πατήστε <kbd>2</kbd>
+      (ΟΛΙΚΗ ΕΠΑΝΕΚΚΙΝΗΣΗ), ώστε να γραφτούν οι αρχικές τιμές. Με <kbd>1</kbd> ο Κεντρικός φορτώνει μηδενικά
+      και τα στέλνει στον Τοπικό (π.χ. σταθερά K = 0), όπως θα γινόταν και στο πραγματικό σύστημα.
     </div>
     <div class="box" style="margin-top:12px">
       <div class="row">

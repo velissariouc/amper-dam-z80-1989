@@ -174,10 +174,12 @@
     drawDam();
     const p = rtu.p;
     $('state').innerHTML =
-      `<span>Παροχή εκροής</span><b>${rtu.qOut.toFixed(1)} m³/s (επιθυμητή ${rtu.qSetp})</b>` +
+      `<span>Παροχή εκροής</span><b>${rtu.qOut.toFixed(1)} m³/s · μετρούμενη ${rtu.qMeas.toFixed(1)} (επιθυμητή ${rtu.qSetp})</b>` +
       `<span>Εισροή / υδροληψία</span><b>${rtu.qIn} / ${rtu.qDiv} m³/s</b>` +
       `<span>Παράμετροι Κεντρικού</span><b>K=${(p.KAPPA / 16).toFixed(2)} · Q_DEAD=${p.Q_DEAD} · SLACK=${p.SLACK} · W_20=${p.W_20} · RUNCON=${p.RUNCON}′</b>` +
-      `<span>Πλαίσια</span><b>λήψη ${rtu.stats.rx} · αποστολή ${rtu.stats.tx} · CRC λάθη ${rtu.stats.crcErr} · παράμετροι ${rtu.stats.params}</b>`;
+      `<span>Πλαίσια</span><b>λήψη ${rtu.stats.rx} · αποστολή ${rtu.stats.tx} · CRC λάθη ${rtu.stats.crcErr} · παράμετροι ${rtu.stats.params}` +
+      (rtu.stats.rejected ? ` · <span style="color:var(--amber)">απορρίφθηκαν ${rtu.stats.rejected}</span>` : '') + '</b>';
+    $('nvWarn').hidden = machine.nvram.some(v => v !== 0);
     $('qInV').textContent = rtu.qIn + ' m³/s'; $('qDivV').textContent = rtu.qDiv + ' m³/s';
     rtu.gates.forEach((g, i) => {
       $('gw' + i).textContent = (g.w / 100).toFixed(2).replace('.', ',') + ' m';
