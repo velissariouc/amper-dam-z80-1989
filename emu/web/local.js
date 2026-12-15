@@ -67,21 +67,33 @@
     // ------------------------------------------------ υδραυλικό μοντέλο
     // Το νερό ρέει με τη «φυσική» σταθερά K_TRUE. Ο Τοπικός όμως *υπολογίζει* την παροχή με τη
     // σταθερά K που του έστειλε ο Κεντρικός (KAPPA/16): αυτή αναφέρει (Q_REAL) και με αυτή ελέγχει.
-    gateFlow(g, K = LocalRTU.K_TRUE) {
-      const h = Math.max(0, this.hAn) / 100;
-      return K * (g.w / 100) * Math.sqrt(h);
+    //
+    // Η ροή εξαρτάται από τη ΔΙΑΦΟΡΑ στάθμης: Δh = ανάντη − max(κατάντη, κατώφλι). Τα δύο σταθμήμετρα έχουν
+    // διαφορετικό μηδέν (ανάντη από 36,10 m, κατάντη από 35,00 m)· γι' αυτό υπάρχει η παράμετρος OFFANA
+    // («διαφορά στάθμης πυθμένων», 110 cm), που τα φέρνει στο ίδιο επίπεδο αναφοράς. Αν Δh ≤ 0 δεν περνά νερό.
+    head(offana) {
+      const down = Math.max(0, this.hKat - offana);              // κατάντη στο μηδέν του ανάντη (cm)
+      return Math.max(0, this.hAn - down) / 100;                 // m
     }
-    get qOut() { return this.gates.reduce((s, g) => s + this.gateFlow(g), 0); }                   // φυσική
-    get qMeas() { return this.gates.reduce((s, g) => s + this.gateFlow(g, this.p.KAPPA / 16), 0); } // μετρούμενη
+    gateFlow(g, K = LocalRTU.K_TRUE, offana = 110) {
+      const w = Math.min(g.w, Math.max(0, this.hAn)) / 100;      // άνοιγμα πάνω από την επιφάνεια δεν μετρά
+      return K * w * Math.sqrt(this.head(offana));
+    }
+    get qOut() { return this.gates.reduce((s, g) => s + this.gateFlow(g), 0); }                                  // φυσική
+    get qMeas() { return this.gates.reduce((s, g) => s + this.gateFlow(g, this.p.KAPPA / 16, this.p.OFFANA), 0); } // μετρούμενη
 
     tick(dt) {                                   // dt σε δευτερόλεπτα (χρόνος μηχανής)
       const sdt = dt * this.hydroSpeed;
       const klish = 3594;                        // m³ ανά cm στάθμης (παράμετρος KLISH)
-      const q = this.qOut;
-      this.hAn += (this.qIn - q - this.qDiv) * sdt / klish;
-      this.hAn = Math.max(0, Math.min(700, this.hAn));
-      const target = 60 + 18 * Math.sqrt(q);    // στάθμη κατάντη από την παροχή (απλή καμπύλη)
-      this.hKat += (target - this.hKat) * Math.min(1, sdt / 60);
+      // σε μικρά βήματα (≤ 5 s), για να μην «υπερπηδά» η στάθμη την ισορροπία όταν η ταχύτητα είναι μεγάλη
+      for (let left = sdt; left > 0; left -= 5) {
+        const h = Math.min(5, left), q = this.qOut;
+        const div = this.hAn > 0 ? this.qDiv : 0;   // με άδεια λίμνη δεν παίρνει νερό ούτε η υδροληψία
+        this.hAn += (this.qIn - q - div) * h / klish;
+        this.hAn = Math.max(0, Math.min(700, this.hAn));
+        const target = 60 + 18 * Math.sqrt(q);   // στάθμη κατάντη από την παροχή (απλή καμπύλη)
+        this.hKat += (target - this.hKat) * Math.min(1, h / 60);
+      }
       // κίνηση θυρών: 1 cm/s (χρόνος μηχανής)
       for (const g of this.gates) {
         g.move = 0;
@@ -105,8 +117,8 @@
       if (!autos.length) return;
       const qAvg = this.avg.reduce((s, v) => s + v, 0) / this.avg.length;
       if (Math.abs(qAvg - this.qSetp) <= this.p.Q_DEAD) return;
-      const manualQ = this.gates.filter(g => !(g.auto && !g.fault)).reduce((s, g) => s + this.gateFlow(g, this.p.KAPPA / 16), 0);
-      const K = this.p.KAPPA / 16, h = Math.max(1, this.hAn) / 100;
+      const manualQ = this.gates.filter(g => !(g.auto && !g.fault)).reduce((s, g) => s + this.gateFlow(g, this.p.KAPPA / 16, this.p.OFFANA), 0);
+      const K = this.p.KAPPA / 16, h = Math.max(0.01, this.head(this.p.OFFANA));
       let w = Math.max(0, (this.qSetp - manualQ) / autos.length / (K * Math.sqrt(h)) * 100);
       w = Math.min(250, Math.round(w / this.p.SLACK) * this.p.SLACK);
       for (const g of autos) g.target = w;             // ίδιο άνοιγμα (διαφορά ≤ W_20)
