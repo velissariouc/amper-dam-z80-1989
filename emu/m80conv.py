@@ -42,6 +42,10 @@ def convert_line(ln: str) -> str:
     code = re.sub(r'(?i)\b(BIT|SET|RES)(\s+)RFRFLG\b', r'\1\g<2>0', code)
     # ΔΙΟΡΘΩΣΗ ΣΦΑΛΜΑΤΟΣ του πρωτοτύπου: στη γραμμή BLABH του CRX.MAC λείπει η μακροεντολή PRINT.
     code = re.sub(r"^(BLABH:\s*)('ANIXNEYhEI)", r'\1PRINT\t\2', code)
+    # ΑΛΛΑΓΗ ΓΙΑ ΤΟΝ ΕΞΟΜΟΙΩΤΗ (όχι διόρθωση σφάλματος): το USE.MAC γράφει «ΕΠΙΛΕΞΤΕ 1:», ενώ το
+    # RD_KEY δέχεται 1 ή 2. Για να μη μπερδεύεται ο επισκέπτης γράφουμε «ΕΠΙΛΕΞΤΕ 1 Η 2:».
+    code = code.replace("WRITE\t'EpIkEnTE 1:'", "WRITE\t'EpIkEnTE 1 H 2:'")
+    code = code.replace("WRITE 'EpIkEnTE 1:'", "WRITE 'EpIkEnTE 1 H 2:'")
     return code + sep + comment
 
 
