@@ -1,0 +1,1311 @@
+
+; P . M A C
+; PREDICTION
+  .Z80 
+
+
+;***-----> W A R N I N G : ALL CODE IN small LETTERS SHULD BE REMOVED 
+;                                            AFTER DEBUGGING
+
+	INCLUDE B:EQUS.MAC
+	INCLUDE B:M-SCRN.MAC
+
+	GLOBAL	PROGNO ;prognosis
+	GLOBAL	SET_Q2,CHKSTA
+	EXT	MENU
+	EXT	MAXBUF
+;
+PROGNO: LD	HL,REFSTA
+	SET	3,(HL)		;CHKSTA must not run
+	CALL    INITIA    ;initialize data
+        CALL    PHASE1
+	LD	HL,REFSTA
+	RES	3,(HL)
+	CALL	MENU
+        RET
+
+;........................................................................
+
+PHASE1: CALL	PH1INI
+	LD	A,(BUFFER) ;if user pressed Esc during PH1INI then buffer=0
+	CP	0
+	RET	Z
+	
+	CALL    FINALT     ;final time in min2
+        CALL    STARTM     ;start time in min1, start hour in hour1
+        CALL    CHECKT     ;check if end time at next day
+        LD	BC,0
+	LD	(VOLUME),BC
+	LD	(ENDMIN),BC
+        CALL	FIND_Q     ;calculate volume (integrate from min1 to min2)
+	LD	A,0
+	LD	(ENDMIN),A
+        CALL    FINDH      ;find  water level,output in H_FUTS
+	CALL	DISPHF
+        CALL    MX_PAR     ;find and display maximum paroxi
+	CALL	DISPMP
+        CALL    DISPQR     ;DISPlay Q Required by programma ardeysis
+        CALL    FEASIB     ;check if feasible
+;	CALL	DISPFE
+	GOTOXY	10,54
+	CALL	LAKE
+	GOTOXY	11,1
+	WRITE	'--------------------------------------------------------------------------------'
+PH1ASK:	GOTOXY	24,2
+	WRITE	'E-EpANAkHwH    P-pkHPxrH kIMNHr   RETURN-EpOMENO BHMA   ESC-pINAKAr EpIkOcxN'
+        GETKEY
+        CP	CR
+	CALL	Z,PHASE2	;carriage return pressed,activate YHS
+	CP	'p'
+	CALL	Z,PHASE3
+	CP	'P'
+	CALL	Z,PHASE3
+	CP	'e'
+	JR	Z,E_PRES
+	CP	'E'
+	JR	NZ,CHKESC
+E_PRES:	CALL	INITIA		;'E' pressed
+	JP	PHASE1
+CHKESC:	CP	ESC
+	RET	Z		;ESC pressed
+	CP	0
+	RET	Z
+	CP	2
+	JP	NZ,PH1ASK
+	JP	PHASE1		;2 is returned from phase2 so phase1
+				;is repeated without call to INITIA
+;.....................................................................
+
+PHASE2: CALL    PH2INI  
+;	LD	A,(BUFFER);if user pressed Esc during PH2INI then buffer=0
+	CP	0
+	RET	Z
+PH2:    CALL    FINALT     ;final time in min2
+        CALL    STARTM     ;start time in min1, start hour in hour1
+        CALL    CHECKT     ;check if end time at next day
+        LD	BC,0
+	LD	(VOLUME),BC
+        CALL	FIND_Q     ;find volume -> VOLUME
+;	ld	bc,(volume)
+;	ld	(binary),bc
+;	ld	hl,vl
+;	ld	(variab),hl
+;	call	binasc
+;	write	' VOL='
+;	writev	vl
+;	getkey
+	LD	A,0
+	LD	(ENDMIN),A
+
+        CALL    FINDQG     ;find generator's water supply (QGENER)
+        CALL    FINPOW     ;find power of generator
+	CALL	ASKPOW	   ;ask user for power
+	CP	0
+	RET	Z
+PH2ASK:	GOTOXY	24,2
+	WRITE	'E-EpANAkHwH    RETURN-EpOMENO BHMA   ESC-pINAKAr EpIkOcxN'
+        GETKEY
+	CP	'E'
+	JR	Z,YES_E
+        CP      'e'
+	JR	NZ,NO_E
+YES_E:	CALL	RESPH2
+        JP      Z,PHASE2
+NO_E:	CP	ESC
+	RET	Z
+	CP	CR
+	JR	Z,CRETUR
+        JP	PH2ASK
+CRETUR:	LD	A,2
+	RET
+
+
+RESPH2:	MOVEV	LAKVOL,LAKVO2 ;restore altered values for repeating  phase2
+	MOVEV	H_FUTs,H_FUT2 
+	MOVEW	LKVOLb,LKVOL2 
+	RET
+
+STOPH2:	MOVEV	LAKVO2,LAKVOL ;save values in case of repetition of phase2
+	MOVEV	H_FUT2,H_FUTs ;
+	MOVEW	LKVOL2,LKVOLb ;
+	RET
+
+;.......ASKPOW.......................................................
+; ask user to enter power
+
+ASKPOW: CALL	STOPH2
+	CALL	P1AGAI	;ask user for generators'power and compute total 
+			;water suply (result in HL)
+	CP	0
+	RET	Z
+        LD      DE,(TGENER) ;
+        LD      A,H         ;
+        LD      C,L         ;
+        CALL    MP16        ;
+        	            ;AC = supply * time = water volume in lake 
+ ;due to generators/120   (TGENER in twominutes units) 
+
+	LD	B,A	
+        LD      HL,(LKVOLb) 	;
+        ADD     HL,BC		;add LKVOLb to previous result
+	
+        LD  	BC,(VOLUME)	;
+        OR      A		;
+        SBC     HL,BC		;subtrack VOLUME
+        JR	NC,NOCARY
+	LD	HL,00
+NOCARY:	LD      (LKVOLb),HL	;
+	
+	LD	A,H
+	LD	C,L
+	CALL	MP1_12		;multiply by 1.12 & ascii result in LAKVOL
+
+        GOTOXY  22,54
+	WRITE   'xuEkIMOr OcKOr = '
+        WRITEV  LAKVOL ;divided by 100
+        WRITE   '00 M3' ;so a 00 is attached to it
+
+        ;H_FUTs=3.8/1380000 *100*LKVOLb*120=LKVOLb*100/3026
+        LD	BC,(LKVOLb) 
+	LD	A,B
+	LD	DE,100
+	CALL	MP16
+	LD	DE,(KLISH)     
+	CALL	DIV32       
+	LD	B,A         
+	LD      HL,3855
+        ADD     HL,BC
+	PUSH	HL
+	POP	BC
+	LD	HL,4200
+	OR	A
+	SBC	HL,BC
+	CALL	C,FIX_BC
+        LD      (BINARY),BC
+        LD      HL,H_FUTs
+        LD      (VARIAB),HL
+        CALL    BINASC
+        GOTOXY  22,2
+        WRITE   'rTAhMH pEPATOr YHr = '
+        WRITEV  H_FUTs,2
+        RET
+
+;.......P1AGAI................................................................
+; ask user for generators'power and compute total water suply
+;  (result in HL)
+P1AGAI:	GOTOXY  19,11
+        WRITE   'KATAXxPHrTE IrXY  pPxTHr  MONAdAr : '
+        READN   POWR1s,2
+
+	LD	A,(BUFFER)	;
+	CP	0		;
+	RET	Z		;check if user pressed Esc
+
+	LD	HL,POWR1s
+	CALL	CHKPW
+	CP	0
+	JR	NZ,P1AGAI
+P2AGAI:	GOTOXY	20,11
+	WRITE   'KATAXxPHrTE IrXY dEYTEPHr MONAdAr : '
+        READN   POWR2s,2
+
+	LD	A,(BUFFER)	;
+	CP	0		;
+	RET	Z		;check if user pressed Esc
+
+	LD	HL,POWR2s
+	CALL	CHKPW	;check if 20<=power<=60 or power=0
+	CP	0
+	JR	NZ,P2AGAI
+        LD      HL,POWR1s   ;
+        CALL    ASCBIN      ;find binary power1
+	CALL	POWPAR	    ;from power find paroxi	
+	PUSH	BC
+
+;	ld	(binary),bc
+;	ld	hl,vl
+;	ld	(variab),hl
+;	call	binasc
+;	write	' PAR='
+;	writev	vl
+;	getkey
+
+        LD      HL,POWR2s   ;find binary power2
+        CALL    ASCBIN      ;
+	CALL	POWPAR	    ;from power find paroxi	
+        POP     HL          ;
+        ADD     HL,BC       ;HL= paroxi1 + paroxi2 = overall water supply
+	LD	A,1
+	RET
+;..........................................................................
+CHKPW:	CALL	ASCBIN
+	LD	A,C
+	CP	0
+	JR	NZ,CHKPW1
+	LD	A,0
+	RET
+CHKPW1:	CP	20
+	JR	NC,CHKPW2
+	LD	A,1
+	RET
+CHKPW2:	CP	61
+	JR	NC,CHKPW3
+	LD	A,0
+	RET
+CHKPW3:	LD	A,1
+	RET
+
+;.......POWPAR............................................................
+; from power find paroxi
+
+POWPAR:	LD	A,C
+	CP	0
+	RET	Z
+	PUSH	BC	;save BC (contains power)
+	CALL	MATRIX	;position IX into MWATs (according to HLAKEs)
+	POP	BC
+	LD	A,C
+	SUB	20
+	OR	A
+	RR	A	;A=index in MWATs=(power - 20)/2*4
+	PUSH	AF	;store carry
+	OR	A
+	RL	A	;
+	RL	A	;
+
+	LD	C,A
+	LD	B,0
+	ADD	IX,BC
+	PUSH	IX
+	POP	HL
+	CALL	ASCBIN	;BC=binary paroxi
+	POP	AF	;recall carry
+	RET	NC
+	INC	C	;if carry then paroxi must be incremented for
+	INC	C	;interpolation purposes
+	RET
+;.........................................................................
+MATRIX:	LD      HL,HLAKEs	;there are three matrixes in MWATs
+        CALL    ASCBIN		;check lake's water level (HLAKEs)
+        LD      HL,8200		;and set IX to point to appropriate matrix
+        OR      A		;
+        SBC     HL,BC		; Also set MAXimumPARoxi & MAXPOWer
+        JR      NC,LE_37	;
+        LD      HL,8400		;
+        OR      A		;
+        SBC     HL,BC		;
+        JR      C,GT_39		;
+        LD      IX,MWATs + 88	;
+        MOVES   POWMAX,'58'	;
+	LD	A,177		;
+	LD	(MAXPAR),A	;
+        RET			;
+GT_39:  LD      IX,MWATs + 176	;
+        MOVES   POWMAX,'60'	;
+	LD	A,176		;
+	LD	(MAXPAR),A	;
+        RET			;
+LE_37:  LD      IX,MWATs	;
+        MOVES   POWMAX,'54'	;
+	LD	A,175		;
+	LD	(MAXPAR),A	;
+	RET  			;end of matrix
+
+;.......FINPOW......................................................
+;
+; searches matrix power-supply to find power corresponding to QGENER
+
+FINPOW: CALL	MATRIX		;position IX into MWATs (according to HLAKEs)
+	LD      D,0		
+        LD      BC,(QGENER)
+	LD	A,B
+	CP	0
+	JR	Z,B_ZERO
+	JR	BNOZER
+B_ZERO: LD      HL,MAXPAR
+	LD	A,C
+        CP      (HL)
+        JR      C,QLTMAX
+BNOZER: MOVEV   POWERs,POWMAX
+        JP      WRPOWR
+QLTMAX: LD      E,C
+        PUSH    IX
+        POP     HL
+SEARC1: CALL    ASCBIN
+        LD      A,C
+        CP      E
+        JR      NC,STOPS1 ;A got >= than E ,stop searching
+        INC     D
+        JR      SEARC1
+STOPS1: OR      A     ;
+        RL      D     ;
+        LD      A,20  ;D=2*D+20
+        ADD     A,D   ;
+        LD      D,A   ;
+
+        LD      A,C	;C contains supply
+        INC     A
+        INC     A
+        CP      E
+        JR      NC,NOINCD
+INCD:   INC     D
+NOINCD: DEC     D
+	LD	A,D
+	CP	19
+	JR	NZ,SKIP20
+	LD	D,20
+SKIP20: LD      C,D
+        LD      B,0
+        LD      (BINARY),BC
+        LD      HL,POWERs
+        LD      (VARIAB),HL
+        CALL    BINASC
+WRPOWR: GOTOXY  17,18
+        WRITE   'pPOTEINOMENH MEcIrTH IrXYr : '
+        WRITEV  POWERs
+        RET
+
+
+;.......FINDQG..................................................
+;finds generator's water supply
+;
+;max volume = (42 - 38.55) * 1380000 / 3.8 / 120 = 10440
+;10440 = LKVOLb - VOLUME + QGENER * TGENER
+;(TGENER in twominutes units)
+
+
+FINDQG:
+        LD      BC,(LKVOLb)
+        LD      HL,10440
+        OR      A
+        SBC     HL,BC      ; HL = 10440-LKVOLb
+        LD      BC,(VOLUME)
+        ADD     HL,BC
+        PUSH    HL
+        POP     BC
+        LD      A,B
+        LD      HL,0
+        LD      DE,(TGENER)
+        CALL    DIV32
+        LD      B,A
+        LD      (QGENER),BC
+        LD      A,(MONADA)
+        CP      2
+        RET     NZ
+        OR      A
+        RR      B
+        RR      C
+        LD      (QGENER),BC
+	;ld	(binary),bc
+	;ld	hl,qg
+	;ld	(variab),hl
+	;call	binasc
+	;write	'QGEN='
+	;writev	qg
+        RET
+
+;.......PH2INI......................................................
+;initialize phase2
+
+PH2INI: GOTOXY	12,1	;
+	DELINE	'13'	;clear area of screen used by phase2 (13 lines)
+
+RDAGAN:	GOTOXY	14,2
+        WRITE	'KATAXxPHrTE XPONO kHnHr EpOMENHr kEITOYPcIAr YHr '
+	WRITE	'__:__'
+	GOTOXY	14,51
+	READN	T2,':'
+	LD	A,(BUFFER)
+	CP	0
+	RET	Z
+	TCHECK	T2
+	CP	0
+	JP	NZ,RDAGAN
+	CALL	READLK; read stathmi limnis asomaton
+	LD	A,(BUFFER)
+	CP	0
+	RET	Z
+	GOTOXY	16,15
+        WRITE   'rYMMETOXH dYO MONAdxN ; (N/O) '
+ASK:    GETKEY
+        CP	'o'
+	JR	Z,OXI
+	CP	'O'
+	JR	Z,OXI
+	CP	'N'
+	JP	Z,NAI
+	CP	'm'
+	JP	Z,NAI
+	CP	ESC
+	JP	Z,FYGE
+	JR	ASK
+	;ld	a,(monada)
+	;ld	b,0
+	;ld	c,a
+	;ld	(binary),bc
+	;ld	hl,md
+	;ld	(variab),hl
+	;call	binasc
+	;write	'MONADES='
+	;writev	md
+P2EXIT: MOVEW	HOUR1,T1PHA2
+	MOVEW	MIN1,T1PHA2+2
+	MOVEV	T1,T2
+	;write	'h='
+	;writev	hour1
+	;writev	min1
+	;getkey
+        MOVEW	HOUR2,T2
+	MOVEW	MIN2,T2+2
+        RET
+
+OXI:    LD     A,1
+        LD     (MONADA),A
+	WRITE	'   OXI'
+        JP	P2EXIT
+
+NAI:	WRITE	'   NAI'
+        LD      A,2
+        LD      (MONADA),A
+	JP	P2EXIT
+
+FYGE:	LD	A,0
+	JP	P2EXIT
+;................................................................
+READLK:	GOTOXY	15,5
+        WRITE   'KATAXxPHrTE rTAhMH  ArxMATxN (CM) : '
+        READN  	HLAKEs,4
+	RET
+;................................................................
+FEASIB: LD      HL,(QREQUI)
+        CALL    ASCBIN
+        PUSH    BC
+        LD      HL,QMAXs
+        CALL    ASCBIN
+        OR      A
+        POP     HL
+        SBC     HL,BC
+	JR	Z,FEA
+        JR      NC,NOTFEA
+FEA:	LD	A,0
+        RET
+NOTFEA: LD	A,1
+        RET
+
+DISPFE:
+	GOTOXY  10,10
+        WRITE   'pPOcPAMMA APdEYrHr Exr THN ENAPnH : '
+        CP	1
+	JR	Z,NOTEFI
+	WRITE   'EuIKTO'
+	RET
+NOTEFI:	WRITE   'ANEuIKTO'
+	RET
+
+;..........................................................
+DISPQR: GOTOXY  9,2
+        WRITE   'ApAITOYMENH pAPOXH ApO pPOcPAMMA APdEYrHr = '
+        LD      HL,(QREQUI)
+        CALL    WR_MES
+        WRITE   ' M/SEC'
+        RET
+
+
+;.......MAXimumPARoxi......................................
+; D = index of Q
+; E = predicted He (cm)
+
+MX_PAR: LD      HL,(H_FUTb) ;
+        LD      BC,3855     ;
+        OR      A           ;
+        SBC     HL,BC       ;
+        LD      E,L         ;E = He (cm)
+
+	LD	A,0		;
+	CP	H		;if He > 100 cm then paroxi = 99 m3/sec
+	JR	NZ,Q_99		;
+	LD	A,100		;
+	CP	L		;
+	JR	C,Q_99		;
+
+        LD      D,0
+        LD      HL,Q_HEs
+SEARCH: CALL    ASCBIN
+        LD      A,C
+        CP      E
+        JR      NC,STOPSR ;A got bigger than E ,stop searching
+        INC     D
+        JR      SEARCH
+
+Q_99:	LD	D,99
+
+STOPSR: 
+        LD      C,D
+        LD      B,0
+	LD      (BINARY),BC
+        LD      HL,QMAXs
+        LD      (VARIAB),HL
+        CALL    BINASC
+	RET
+
+DISPMP:	GOTOXY  8,15
+        WRITE   'ANTIrTOIXOYrA MEcIrTH pAPOXH = '
+        WRITEV  QMAXs
+        WRITE   ' M3/SEC'
+        RET
+;...............................................................
+
+FINALT:	LD	HL,MIN2		;
+	CALL	ASCBIN		;
+	OR	A
+	RR	B
+	RR	C
+	PUSH	BC		;
+	POP	IX		;IX = binary MIN2
+
+	LD	HL,HOUR2	;
+	CALL	ASCBIN		;
+	LD	DE,30		;
+	LD	A,B		; MIN2 = binary final time in 2minutes units
+	CALL	MP16		;
+	LD	B,A		;
+	ADD	IX,BC		;
+	LD	(MIN2),IX	;
+        RET
+
+STARTM:	LD	HL,MIN1		;
+	CALL	ASCBIN		;
+	OR	A
+	RR	B
+	RR	C
+	PUSH	BC		;
+	POP	IX		;IX = binary MIN1
+
+	LD	HL,HOUR1	;
+	CALL	ASCBIN		;
+	LD	(HOUR1),BC	; HOUR1 = binary start hour
+	LD	DE,30		;
+	LD	A,B		; MIN1 = binary start time in 2minutes units
+	CALL	MP16		;
+	LD	B,A		;
+	ADD     IX,BC		;
+	LD	(MIN1),IX	;
+ 
+        LD      HL,(MIN2)
+        LD      BC,(MIN1)
+        OR      A
+        SBC     HL,BC
+        LD      (TGENER),HL
+
+;	ld	bc,(min1)
+;	ld	(binary),bc
+;	ld	hl,m1
+;	ld	(variab),hl
+;	call	binasc
+;	ld	bc,(min2)
+;	ld	(binary),bc
+;	ld	hl,m2
+;	ld	(variab),hl
+;	call	binasc
+;	ld	bc,(tgener)
+;	ld	(binary),bc
+;	ld	hl,tg
+;	ld	(variab),hl
+;	call	binasc
+;	gotoxy	5,1 
+;	write	'MIN1='
+;	writev	m1
+;	write	' MIN2='
+;	writev	m2
+;	write	' TGEN='
+;	writev	tg
+;	getkey
+        RET
+
+CHECKT: 
+        LD	HL,(MIN2)
+	LD	DE,(MIN1)
+	OR	A
+	SBC	HL,DE
+	JR	C,CHEC_2
+	MOVES	AYRIO,'      '
+	RET	
+CHEC_2:	LD	HL,(MIN2)	; Check if end time at next day
+	LD	DE,720
+	ADD	HL,DE
+	LD	(MIN2),HL
+        LD      BC,(MIN1)
+        OR      A
+        SBC     HL,BC
+        LD      (TGENER),HL
+	MOVES	AYRIO,' AYPIO'
+        RET
+
+;.......FINDH..............................................
+; output:  H_FUTS=height of water at time of prediction
+; input:   VOLUME=volume/120 (undivided VOLUME would be larger than 2 bytes)
+; DropOfHeight = volume/A =VOLUME * 120 * 100 * 3.45 / 1240000 = volume / 29.95
+; (it is * 100 to be in cm)
+
+FINDH:	LD	BC,(VOLUME) ;
+	LD	A,B         ;
+	LD	DE,100      ;
+	CALL	MP16        ; BC = WaterVolume / 30.26 = drop of WaterHeight
+	LD	DE,(KLISH)  ;
+	CALL	DIV32       ;
+	LD	B,A         ;
+	PUSH	BC          ;
+
+	LD	HL,H_FUTs    ;
+	CALL	ASCBIN       ;
+	PUSH	BC           ;
+	POP	HL           ;
+	POP	BC           ;
+	OR	A            ; H_FUTs = PredictedHeight = ANANTH - BC
+     	SBC	HL,BC        ;
+
+	LD	BC,3855
+	PUSH	HL
+	OR	A
+	SBC	HL,BC   ; compare with 3855 (minimum level)
+	POP	HL
+	JR	NC,HLG38
+	LD	HL,3855	; if height < 3855 then height=3855
+HLG38:  LD      (H_FUTb),HL  ;
+	RET
+
+DISPHF:	LD	(BINARY),HL  ;
+	LD	HL,H_FUTs    ;
+	LD	(VARIAB),HL  ;
+	CALL	BINASC       ;
+	GOTOXY	10,2
+        WRITE   'rTAhMH ENAPnHr YHr = '
+        WRITEV  H_FUTS,2
+        RET
+;....................................................................
+; input : BC = Q
+;         MIN1 = start time
+;    	  HL   = end time
+; output: HLAC = volume
+;
+
+FIND_V:
+	LD	A,1		;
+	LD	(RECURS),A	; recursion flag
+
+	PUSH	HL
+	OR	A
+	LD	DE,(MIN2)
+	SBC	HL,DE		;end time - final time
+	POP	HL
+	CALL	NC,F_LE_E
+
+	OR	A
+	LD	DE,(MIN1)
+	
+ 	LD	A,(ENDMIN)
+	CP	8		;IF (ENDMIN)=8 THEN CHANGE OF DAY HAS HAPPENED
+	JR	NZ,SKIP72
+	LD	IX,720
+	ADD	IX,DE
+	PUSH	IX
+	POP	DE
+
+SKIP72:	OR	A
+	SBC	HL,DE
+	PUSH	BC
+	POP	DE
+	LD	A,H
+	LD	C,L
+	CALL	MP16
+	LD	B,A
+	LD	IX,(VOLUME)
+	ADD	IX,BC
+	LD	(VOLUME),IX
+	LD	A,(RECURS)
+	CP	0
+	RET	Z
+
+	LD	A,(HOUR1)
+	CP	23
+	JR	C,LT23
+	LD	DE,0
+	LD	(MIN1),DE
+	JR	EXITFV
+
+LT23:	LD	DE,(HOUR1)
+	LD	BC,30
+	LD	A,B
+	CALL	MP16
+	LD	B,A
+	LD	(MIN1),BC
+EXITFV:	CALL	FIND_Q
+	RET
+
+
+F_LE_E:
+	LD	HL,(MIN2)
+	LD	A,0
+	LD	(RECURS),A	; no recursion
+	RET
+
+;...................................................................
+; F I N D _ Q
+; -----------
+; HOUR1 binary start hour
+; --------------------
+; BC returns Q
+; HL returns binary end time
+
+FIND_Q:	LD	BC,(HOUR1)
+	OR	A           ;from hour1 get index in arddat
+	RR	C	;INDEX = HOUR1/2
+	PUSH	BC	;SAVE INDEX
+
+	LD	A,C        ;if index >11 then day must be incremended
+	SUB	12
+	JR	C,L_11
+
+        LD      HL,PR_DAY
+        INC     (HL)
+	POP	BC
+	LD	BC,0
+	PUSH	BC
+	LD	A,8		;but if day > 7 then day = 1
+	LD	(ENDMIN),A
+	CP	(HL)
+	JR	NZ,L_11
+	LD	(HL),1
+	
+L_11:	LD	IY,ARDDAT
+        CALL    CHKDAY          ;Consider day to find apropriate paroxi
+	ADD	IY,BC
+	ADD	IY,BC
+	ADD	IY,BC		;now IY points to Q(T1)
+        LD      (QREQUI),IY     ;save Q required for later use
+	PUSH	IY
+	POP	HL
+	CALL	ASCBIN		;BC = Q
+	POP	HL	;INDEX
+	PUSH	BC		;store paroxi
+	OR	A
+	RL	L	
+	INC	HL
+	INC	HL	;HOUR1 = INDEX * 2 + 2 (NEXT 2 HOURS)
+	LD	(HOUR1),HL
+
+;	push	hl
+;	ld	(binary),hl
+;	ld	hl,m1
+;	ld	(variab),hl
+;	call	binasc
+;	write	'HOUR1='
+;	writev	m1
+;	getkey
+;	pop	hl
+
+	LD	A,H
+	LD	C,L
+	LD	DE,30
+	CALL	MP16
+	LD	B,A		;BC = END TIME IN TWO-MINUTES UNITS
+
+	LD	A,(ENDMIN)
+	CP	8		;IF ENDMIN = 8 THEN CHANGE OF DAY HAS TAKEN
+	JR	Z,FIX_HL	;PLACE AND TIME MUST BE INCREASED BY 720
+
+	PUSH	BC
+	POP	HL
+	JR	NO_FIX
+FIX_HL:	LD	HL,720
+	ADD	HL,BC		;HL = end time
+	
+NO_FIX:	POP	BC		;BC = Q
+;	push	hl
+;	push	bc
+;	ld	(binary),hl
+;	ld	hl,m1
+;	ld	(variab),hl
+;	call	binasc
+;	write	'HL='
+;	writev	m1
+;	ld	bc,(min2)
+;	ld	(binary),bc
+;	ld	hl,m2
+;	ld	(variab),hl
+;	call	binasc
+;	write	'MIN2='
+;	writev	m2
+;	getkey
+;	pop	bc
+;	pop	hl
+
+	CALL	FIND_V
+	RET
+
+;.......CHKDAY...........................................
+; consider day and position correctly   IY in ArdDat
+
+CHKDAY: PUSH    BC      ;DAY =1..7
+        PUSH    DE      ;
+        LD      DE,36
+        LD      A,(PR_DAY) ;PROGNOSI DAY
+        LD      B,A
+        DEC     B
+        JR      Z,CDEXIT
+CDLOOP: ADD     IY,DE
+        DJNZ    CDLOOP
+CDEXIT: POP     DE
+        POP     BC
+        RET
+;.......................................................
+
+INITIA:	CLRSCR
+        FRAME	1,1,3,80
+	GOTOXY	2,24
+	WRITE	'pqOBkEwH hEPINHr kEITOYPcIAr YHr'
+INIMON:	MOVEW	T1,HOURs
+	MOVEW	T1+2,MINUTs	
+	MOVEV   H_FUTs,ANANTH
+	LD	A,(DAY)
+	LD	(PR_DAY),A
+	RET
+
+INITIB:	MOVEV	T1,T1PH3
+	MOVEV   H_FUTs,H_PH3
+	LD	A,(DAYPH3)
+	LD	(PR_DAY),A
+	RET
+
+INITIC:	MOVEV	T1PH3,T1
+	MOVEV   H_PH3,H_FUTs
+	LD	A,(PR_DAY)
+	LD	(DAYPH3),A
+	RET
+
+;......................................................
+
+PH1INI: GOTOXY	4,1;
+	DELINE	'21'	;clear 21 lines
+	CALL	INITIC	;save what maxtim is about to alter
+	CALL	MAXTIM	;FIND MAXIMUM TIME
+	CALL	INITIB	;restore what maxtim has altered
+	GOTOXY	4,2
+        WRITE	'pAPOYrA rTAhMH = '
+	WRITEV	H_FUTs,2
+        GOTOXY  4,54
+        CALL    LAKE
+RAGAIN:	GOTOXY	7,2
+	WRITE	'KATAXxPHrTE XPONO ENAPnHr EpOMENHr kEITOYPcIAr YHr '
+	WRITE	'__:__'
+	GOTOXY	7,53
+	READN	T2,':'
+	LD	A,(BUFFER)
+	CP	0
+	RET	Z
+
+	TCHECK	T2
+	CP	0
+	JP	NZ,RAGAIN
+        MOVEV	T1PHA2,T2	;T1 of phase2=T2 of phase1
+HOUR_T:	MOVEW	HOUR1,T1
+	MOVEW	MIN1,T1+2
+	MOVEW	HOUR2,T2
+	MOVEW	MIN2,T2+2
+        RET
+
+;.......FindLAkeVOLume......................................................
+FLAVOL: LD      HL,H_FUTs	;
+        CALL    ASCBIN		;
+
+	LD	HL,4200		;
+	OR	A		;
+	SBC	HL,BC		;
+	CALL	C,FIX_BC	;if H_FUTs > 4200 then H_FUTs = 4200
+
+	LD	HL,3855		;
+	OR	A		;
+	SBC	HL,BC		;
+	CALL	NC,FIX2BC	;if H_FUTs < 3855 then H_FUTs = 3856
+
+        PUSH    BC		;
+        POP     HL		;
+        LD      DE,3855  	;stathmi anabathmoy
+        OR      A		;
+        SBC     HL,DE		;HL = stathmi - anabathmos
+
+        LD      A,H		;
+        LD      C,L		;
+        LD      DE,(KLISH)		;
+        CALL    MP16		;
+	LD	DE,100		;
+	CALL	DIV32		;
+        LD      B,A		;
+        LD      (LKVOLb),BC	;LKVOLb=usefull volume of lake / 120
+
+	CALL	MP1_12		;multiply by 1.12 & ascii result in LAKVOL
+	RET
+
+FIX_BC:	LD	BC,4200
+	RET
+
+FIX2BC:	LD	BC,3855
+	RET
+;.......................................................................
+CUT_BC:	LD	BC,(MAXVOL)
+	LD	(LKVOLb),BC
+	RET
+
+MP1_12:	LD	B,A
+	LD	HL,(MAXVOL)
+	OR	A
+	SBC	HL,BC
+	CALL	C,CUT_BC	;if LKVOLb > 10440 then LKVOLb = 10440
+	
+	LD	A,B
+	LD	DE,12		;
+	CALL	MP16		;
+	LD	DE,10		;
+	CALL	DIV32		;
+	LD	B,A		;
+
+	LD      (BINARY),BC	;
+        LD      HL,LAKVOL	;
+        LD      (VARIAB),HL	;
+        CALL    BINASC		;LAKVOL=ascii usefull volume of lake/100
+        RET
+;.................................................
+LAKE:   WRITE   'xuEkIMOr OcKOr = '
+        CALL    FLAVOL 	;FindLAkeVOLume
+        WRITEV  LAKVOL 	;divided by 100
+        WRITE   '00 M3' ;so 00 is attached to it
+        RET
+
+
+;.......INCTIM.................................................................
+;increment time by 10 minutes
+;input : HL points to time (HHMM)
+
+INCTIM:	INC	HL
+	INC	HL		; HL points to decades of minutes
+	INC	(HL) 		;increment by 1 decade (=10 minutes)
+	LD	A,(HL)
+	CASE	'6',INCH2	;if > '5' then increment units of hours
+	RET
+
+INCH2:	LD	(HL),'0'
+	DEC	HL		;HL points to units of hours
+	INC	(HL)
+	LD	A,(HL)
+	CASE	3AH,INCH1
+	CASE	'4',INCH1B
+	RET
+
+INCH1:	LD	(HL),'0'
+	DEC	HL		;HL points to decades of hours
+	INC	(HL)
+	LD	A,(HL)
+	CP	'3'
+	RET	NZ
+	LD	(HL),'0'
+	RET
+
+INCH1B:	DEC	HL
+	LD	A,(HL)
+	CP	'2'
+	RET	NZ
+	LD	(HL),'0'
+	INC	HL
+	LD	(HL),'0'
+	RET
+;.................................................
+ MAXTIM:	MOVEV	TMAX,T1
+	MOVEV	T2,T1
+	LD	B,142
+TIMLOP:	PUSH	BC
+	CALL	INITIB
+;	write	'*1*'
+;	writev	t2
+	LD	HL,T2
+	CALL	INCTIM	   ;increment T2 by 10 minutes
+;	write	'*2*',':'
+;	writev	t2
+	CALL	HOUR_T	   ;move T1,T2 to hour1,hour2,...
+	CALL    FINALT     ;final time in min2
+        CALL    STARTM     ;start time in min1, start hour in hour1
+        CALL    CHECKT     ;check if end time at next day
+        LD	BC,0
+	LD	(VOLUME),BC
+        CALL	FIND_Q     ;calculate volume (integrate from min1 to min2)
+	LD	A,0
+	LD	(ENDMIN),A
+;	write	'*3*'
+;	writev	t2
+        CALL    FINDH      ;find  water level,output in H_FUTS
+;	CALL	DISPHF
+	CALL    MX_PAR     ;find and 
+;	CALL	DISPMP
+;	CALL	DISPQR
+ 	CALL    FEASIB     ;check if feasible
+;	CALL	DISPFE
+	CP	1
+	JR	Z,ANFKTO
+	MOVEV	TMAX,T2
+;	writev	tmax,':'
+;	writev	tmax
+;	writev	t2
+;	getkey
+	POP	BC
+	DJNZ	TIMLOP
+	;DEC	B
+	;JP	NZ,TIMLOP
+	PUSH	BC
+ANFKTO:	POP	BC
+	GOTOXY	5,16
+	WRITE	'pPOcPAMMA APdEYrHr dYNATO Exr '
+	WRITEV	TMAX,':'	;special version of WRITEV for displaing time
+	WRITEV	AYRIO
+	GOTOXY	6,1
+	WRITE	'--------------------------------------------------------------------------------'
+	RET
+;..............................................................................
+PHASE3:	CALL	STOPH2	;store status of phase2
+	CALL	READLK	;read stathmi limnis asomaton
+	LD	A,(BUFFER)
+	CP	0
+	RET	Z
+	CALL	P1AGAI	;ask user for generators'power and compute total 
+			;water supply per second (result in HL)
+	LD	A,(BUFFER)
+	CP	0
+	RET	Z
+;supply spended for ardeysi must be subtracted from generators water supply 
+	PUSH	HL
+	LD	HL,(QREQUI)
+	CALL	ASCBIN
+	POP	HL
+	OR	A
+	SBC	HL,BC	;HL = generator supply - ardeysi supply
+	LD	A,H
+	LD	C,L
+	LD	DE,60
+	CALL	MP16	;water supply now in minutes
+	LD	B,A
+	PUSH	BC	;BC = supply per minute
+	LD	HL,H_FUTs
+	CALL	ASCBIN
+	OR	A
+	LD	HL,4200
+	SBC	HL,BC	;HL = 42m - H_FUTs	
+	JP	C,LK_FUL
+	JP	Z,LK_FUL	;LAKE IS FULL
+	PUSH	HL
+	POP	DE
+	LD	BC,3632	;1380000 m3 / 3.8 m = 3632
+	LD	A,B
+	CALL	MP16	;volume = 3632 * (42m - H_FUTs)
+	POP	DE
+	CALL	DIV32	;time (min) = volume /  water supply per minute
+	LD	B,A
+	LD	(BINARY),BC
+	LD	HL,TMAX
+	LD	(VARIAB),HL
+	CALL	BINASC
+	GOTOXY	22,16
+	WRITE	'dIAPKEIA kEITOYPcIAr (kEpTA) = '
+	WRITEV	TMAX
+	CALL	RESPH2	;restore status of phase2
+	RET
+LK_FUL:	POP	DE
+	GOTOXY	21,17
+	WRITE	'H kIMNH EINAI cEMATH'
+	CALL	RESPH2
+	RET
+
+;.......SET_Q2.................................................................
+; set QSETP2 depending on current mode
+
+SET_Q2:	LD	A,(MODEs)
+	CASE	'X',XEIMER
+	CASE	'h',THERIN
+	RET
+
+THERIN:	LD	HL,HOURs
+	CALL	ASCBIN
+	OR	A
+	RR	C	;C=hour/2
+	LD	IY,ARDDAT
+	LD	A,(PR_DAY)
+	PUSH	AF	;When interrupt happened maybe PR_DAY was in use
+	LD	A,(DAY)
+	LD	(PR_DAY),A
+        CALL    CHKDAY          ;Consider day to find apropriate paroxi
+	POP	AF
+	LD	(PR_DAY),A
+	ADD	IY,BC
+	ADD	IY,BC
+	ADD	IY,BC		;now IY points to Q(T1)
+	PUSH	IY
+	POP	HL
+	CALL	ASCBIN
+	LD	HL,(MAXBUF)
+	AND	A		; CY = 0
+	SBC	HL,BC		; MAXBUF-SET POINT
+	CALL	C,SETMAX        ; C --> SET POINT = MAXBUF
+	OR	A
+	LD	HL,(QSETP2)
+	LD	H,0 ;destroy flag
+	SBC	HL,BC	;compare last value of QSETP2 with value from matrix
+	RET	Z
+	LD	B,0FFH ;flag meaning that QSETP2 has new value
+	LD	(QSETP2),BC
+	RET
+;
+SETMAX:	LD	A,(MAXBUF)
+	LD	C,A
+	LD	B,0
+	RET
+;.......XEIMER.................................................................
+; winter mode of operation
+; if QSETP2 >= QMAX or QSETP2 <= QMAX -10 then QSETP2 >= QMAX -5
+
+XEIMER:	
+	LD      HL,(ANABIN) ;
+        LD      BC,3888     ;	SUFICIENT FOR 19 M3/SEC TO MAKPOPXOPI
+	AND	A	    ;  CY = 0
+	SBC	HL,BC
+	JR	NC,WORKS    ; NC : ANABIN > 3888
+	LD	A,0		;SHUT DOWN DAMS UNTIL SUPPLY ENOUGH
+	LD	(QSETP2),A	;FOR MAKPOXOPI
+	RET			
+
+WORKS:  LD      D,0
+        LD      HL,Q_HEs
+SEARC2: CALL    ASCBIN
+        LD      A,C
+        CP      E
+        JR      NC,STOPS2 ;A got bigger than E ,stop searching
+        INC     D
+        JR      SEARC2
+;now D=qmax
+STOPS2:	LD	A,(QSETP2)
+	CP	D
+	JR	NC,FIXQSP
+	OR	A
+	ADD	A,10
+	CP	D
+	JR	C,FIXQSP
+	RET
+FIXQSP:	LD	A,D;	QSETP2 = QMAX - 5
+	SUB	5
+	LD	(QSETP2),A
+	RET	       
+
+;.......CHKSTA...............................................................
+;check for inssuficient stathmi
+
+CHKSTA:	LD	A,(MODEs)    
+	CP	'h'
+	RET	NZ
+
+	LD	HL,REFSTA; if bit 3 of refsta = 1 then progno is running
+			 ; (progno uses same rutines as chksta
+	BIT	0,(HL)	;RUN ONLY IN EPOPTIA
+	RET	Z
+;
+	LD	HL,(ARDCNT)
+	DEC	HL
+	LD	(ARDCNT),HL
+	LD	A,H
+	OR	L
+	RET	NZ
+;
+	LD	HL,ARDCNT
+	LD	(HL),180
+;
+	LD	BC,(VARIAB)	;save values of VARIAB,BINARY
+	LD	DE,(BINARY)	;
+	PUSH	BC		;
+	PUSH	DE		;
+;
+	CALL	INIMON
+	CALL	INITIC
+	MOVEV	TMAX,T1
+	MOVEV	T2,T1
+	LD	B,142
+TIMLO_:	PUSH	BC
+	CALL	INITIB
+	LD	HL,T2
+	CALL	INCTIM	   ;increment T2 by 10 minutes
+	CALL	HOUR_T	   ;move T1,T2 to hour1,hour2,...
+	CALL    FINALT     ;final time in min2
+        CALL    STARTM     ;start time in min1, start hour in hour1
+        CALL    CHECKT     ;check if end time at next day
+        LD	BC,0
+	LD	(VOLUME),BC
+        CALL	FIND_Q     ;calculate volume (integrate from min1 to min2)
+	LD	A,0
+	LD	(ENDMIN),A
+
+        CALL    FINDH      ;find  water level,output in H_FUTS
+	CALL    MX_PAR     ;find and 
+        CALL    FEASIB     ;check if feasible
+	CP	1
+	JR	Z,ANFKT_
+	MOVEV	TMAX,T2
+	POP	BC
+	DJNZ	TIMLO_
+	PUSH	BC
+ANFKT_:	POP	BC
+	LD	HL,REFSTA
+	SET	1,(HL)
+;
+	MOVEW	HOUR2,HOURs
+	MOVEW	MIN2,MINUTs
+	CALL	FINALT
+	MOVEV	MIN1,MIN2
+
+	MOVEW	HOUR2,TMAX
+	MOVEW	MIN2,TMAX+2
+	CALL	FINALT		;CONVERT TMAX IN 2-MINUTES UNITS (RESULT IN
+				; MIN2)
+	CALL	CHECKT		;IF MIN2 < MIN1 THEN MIN2 = MIN2 + 720
+	LD	HL,(MIN2)
+	LD	BC,(MIN1)
+	OR	A
+	SBC	HL,BC		;HL = PROBLEPOMENH ORA - PAROYSA ORA
+	PUSH	HL
+;
+	LD	HL,RANGEs
+	CALL	ASCBIN
+	OR	A
+	RR	B
+	RR	C		;DIVIDE BY 2 (2-MINUTES UNITS)
+
+	POP	HL
+	OR	A
+	SBC	HL,BC
+	LD	HL,ERBY5
+	JR	C,ALARM
+	RES	0,(HL)
+	JR	EXITCH
+ALARM:	SET	0,(HL)
+;
+EXITCH:	POP	DE
+	POP	BC
+	LD	(VARIAB),BC
+	LD	(BINARY),DE
+	RET
+
+
+;..............................................................................
+
+vl:	defm	'00000#'
+m1:	defm	'000#'
+m2:	defm	'000#'
+tg:	defm	'000#'
+md:	defm	'0#'
+qg:	defm	'0000#'
+
+ END
+

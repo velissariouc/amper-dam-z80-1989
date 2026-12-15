@@ -1,0 +1,474 @@
+
+
+
+
+;............................................................................
+;
+; M - S C R N . A S M
+;
+BELL	EQU	7
+LF	EQU	0AH
+
+TCHECK	MACRO	VAR
+	LD	IX,VAR
+	CALL	_CHECK
+	ENDM
+
+
+REF_ON	MACRO		;PERMITS REFRESH OF SCREEN
+	LD	HL,REFSTA
+	SET	0,(HL)
+	ENDM
+
+REF_OF	MACRO		;PROHIBITS REFRESH OF SCREEN
+	LD	HL,REFSTA
+	RES	0,(HL)
+	ENDM
+
+;.......string.................................................................
+;
+; Example : string name,6,'kostas'
+;
+; defines name as a string variable of 6 bytes length and initializes it with
+; the message 'kostas'.
+; Message is optional, if not defined then variable is filled with zeros.
+
+string  macro  variab,length,MESSAG
+  LOCAL DATA,EXIT,AGAIN
+  ifb <messag>
+    ld      hl,variab
+    ld      b,length
+    LD	A,0
+    call    strin_
+  else
+	LD	HL,DATA
+	LD	DE,VARIAB
+AGAIN:	LD	A,(HL)
+	LD	(DE),A
+	INC	HL
+	INC	DE
+	CP	'#'
+	JR	NZ,AGAIN
+	JR	EXIT
+DATA:	DEFM	MESSAG
+	DEFM	'#'
+EXIT:	NOP
+  endif
+  Dseg 
+variab: 
+  ds  length+1
+  Cseg 
+  endm
+
+
+;...........................................................................
+;				;USED IN SYSRAM
+;STRING  MACRO  VARIAB,LENGTH	;reserves (LENGTH+1) bytes in data segment
+;        			;and initializes bytes with '0' and '#'
+;        LD      HL,VARIAB	;initialization code is in code seg
+;        LD      A,0
+;        LD      B,LENGTH  ;e.g. STRING ANANTH,4
+;        CALL    STRIN_
+;        DSEG 
+;VARIAB: DS      LENGTH+1
+;        CSEG  
+;        ENDM
+;...........................................................................
+WORD    MACRO  VARIAB,MESSAG
+ IFNB <MESSAG>
+	LD	BC,MESSAG
+	LD	(VARIAB),BC
+ ENDIF
+        DSEG  
+VARIAB: DS      2
+        CSEG 
+        ENDM
+
+BYTE    MACRO  VARIAB,MESSAG
+ IFNB <MESSAG>
+   	LD	A,MESSAG
+	LD	(VARIAB),A
+ ENDIF
+        DSEG 
+VARIAB: DS      1
+        CSEG  
+        ENDM
+;................................................................
+
+;G O T O X Y positions cursor to LINE & COLUMN
+;            affects no register
+;
+GOTOXY	MACRO	LINE,COLUMN
+	PUSH	BC
+	PUSH	DE
+	LD	E,LINE
+	LD	B,COLUMN
+	CALL	HV_POS
+	POP	DE
+	POP	BC
+	ENDM
+;.............................................................................
+;W R I T E  affects no register
+
+WRITE 	MACRO	MESAGE	;E.G. WRITE 'KOSTAS'
+	LOCAL	STRING,EXIT,TELOS
+	PUSH	AF
+	PUSH	HL
+	LD	HL,STRING
+	CALL	WR_MES
+	JR	EXIT
+STRING:	DEFM	MESAGE
+TELOS:	DEFM	'#'
+EXIT:	POP	HL
+	POP	AF
+	ENDM
+
+
+
+
+PRINT 	MACRO	MESAGE,OPTION	;E.G. WRITE 'KOSTAS'
+	LOCAL	STRING,EXIT,TELOS
+	PUSH	AF
+	PUSH	HL
+	IFB	<OPTION>
+	CALL	PRTIME
+	LD	HL,STRING
+	CALL	PR_MES
+	LD	A,LF
+	CALL	PROUT
+	LD	A,LF
+	CALL	PROUT 
+	ELSE
+	IFE	OPTION 
+	LD	HL,STRING
+	CALL	PR_MES
+	LD	A,LF
+	CALL	PROUT
+	LD	A,LF
+	CALL	PROUT
+	ELSE
+	CALL	PRTIME
+	LD	HL,STRING
+	CALL	PR_MES
+	ENDIF
+	ENDIF
+	JR	EXIT
+STRING:	DEFM	MESAGE
+TELOS:	DEFM	'#'
+EXIT:	POP	HL
+	POP	AF
+	ENDM
+;.........................................................................
+PRINTV	MACRO	VARIAB		;PRINTS VARIABLE,POINTED BY 'HL' TILL # IS FOUND
+	LD	HL,VARIAB       ;FINALLY PRINTS 'LF','CR'
+	CALL	PR_MES
+	LD	A,LF
+	CALL	PROUT
+	LD	A,CR
+	CALL	PROUT 
+	
+	ENDM 
+
+
+
+;.......WRITEV.............................................................
+; WRITES CONTENTS OF VARIAB TO SCREEN
+; E.G. WRITEV  ANANTH,2       
+; IF ANANTH CONTAINS '4020#' THEN ON SCREEN WILL APEAR 40,20
+; WRITE ANANTH,3 WILL RESULT IN   402,0
+
+WRITEV	MACRO	VARIAB,POINT	;POINT:length of integer part or ':' symbol
+	LD	HL,VARIAB
+	IFB	<POINT>
+	CALL	WR_MES
+	ELSE
+	PUSH	BC
+	LD	B,POINT
+	CALL	WRPOIN
+	POP	BC
+	ENDIF
+	ENDM 
+;............................................................................
+
+CLEAR	MACRO	ADDR,COUNTR	;FILLS ADDRESS WITH '------'
+	LOCAL	NEXT
+
+	LD	B,COUNTR
+	LD	IX,ADDR
+NEXT:	LD	(IX),'_'
+	INC	IX
+	DJNZ	NEXT
+	ENDM
+
+;...........................................................................
+
+CLRSCR	MACRO	;CLEARS SCREEN OF VT100
+	LD	HL,CL_SCR   ;CL_SCR IS DEFINED IN SCREEN.MAC
+	CALL	WR_MES
+	ENDM
+
+
+;............................................................................
+
+BRIGHT	MACRO	;display at increased intensity  
+	PUSH	HL 
+	LD	HL,_BRIGH
+	CALL	WR_MES
+	POP	HL
+	ENDM
+;............................................................................
+
+NORMAL	MACRO	;display at normal intensity  
+	PUSH	HL
+	LD	HL,_NORMA
+	CALL	WR_MES
+	POP	HL
+	ENDM
+;............................................................................
+DELINE	MACRO	LINES
+	LOCAL	DELIN,EXIT
+	PUSH	HL
+	LD	HL,DELIN
+	CALL	WR_MES
+	POP	HL
+	JR	EXIT
+DELIN:	DEFB	ESC
+	DEFM	'['
+	DEFM	LINES
+	DEFM	'M#'
+EXIT:	NOP
+	ENDM
+
+;............................................................................
+
+REV_ON	MACRO	;REVERSE ON  
+	PUSH	HL
+	LD	HL,REVON
+	CALL	WR_MES
+	POP	HL
+	ENDM
+
+;............................................................................
+
+RV_OFF	MACRO	;REVERSE OFF
+	PUSH	HL
+	LD	HL,REVOFF
+	CALL	WR_MES
+	POP	HL
+	ENDM
+;............................................................................
+SAVCUR	MACRO	;	save cursor
+	LD	HL,SAVE_C
+	CALL	WR_MES
+	ENDM
+;............................................................................
+RESCUR	MACRO	;	restore cursor
+	LD	HL,REST_C
+	CALL	WR_MES
+	ENDM
+;............................................................................
+BLI_ON	MACRO	;blink  on
+	LD	HL,BLION
+	CALL	WR_MES
+	ENDM
+
+;............................................................................
+
+BL_OFF	MACRO	;blink off
+	LD	HL,BLIOFF
+	CALL	WR_MES
+	ENDM
+
+;............................................................................
+
+BEEP	MACRO
+	PUSH    AF
+	LD	A,BELL
+	CALL	OUTPUT
+	POP	AF
+	ENDM
+;............................................................................
+
+CASE	MACRO	VALUE,LABEL
+	PUSH	AF
+	CP	VALUE
+	CALL	Z,LABEL
+	POP	AF
+	ENDM
+
+;............................................................................
+
+GETKEY	MACRO		;WAITS FOR A KEY TO BE PRESSED
+	LOCAL	AGAIN	;VALUE OF KEY IN ACCUM.
+AGAIN:	CALL	IN_KEY
+	CP	0
+	JR	Z,AGAIN
+	ENDM
+;............................................................................
+;
+; reads a number of characters into a variable
+; if Esc is pressed variable keeps old value
+; Less characters than specified may be entered by pressing CR
+; (rest of characters are then filled with spaces)
+;
+; affects no register
+
+READ	MACRO	VARIAB,LENGTH
+	LOCAL	EXIT,NO_ESC
+	PUSH	AF
+	PUSH	BC
+	PUSH	DE
+	PUSH	HL
+        LD      D,'0'
+        LD      E,':'
+	LD	B,LENGTH
+	CALL	INDATA
+	CP	ESC
+	JR	NZ,NO_ESC
+	LD	HL,BUFFER
+	LD	(HL),0
+	JR	EXIT
+NO_ESC:	LD	HL,BUFFER
+	LD	DE,VARIAB
+	LD	BC,LENGTH
+	LDIR
+EXIT:	POP	HL
+	POP	DE
+	POP	BC
+	POP	AF
+	ENDM
+;............................................................................
+;
+; reads a number of characters (NUMBERS only) into a variable
+; if Esc is pressed variable keeps old value and buffer contains 0
+; 
+; Affects no register
+
+READN	MACRO	VARIAB,LENGTH
+	LOCAL	EXIT,NO_ESC
+	PUSH	AF
+	PUSH	BC
+	PUSH	DE
+	PUSH	HL
+	LD      D,'0'
+        LD      E,':'
+	LD	B,LENGTH
+	IFE	LENGTH - ','
+	LD	A,','
+	LD	(ASCII),A
+	CALL	INDATT
+	CP	ESC
+	JR	NZ,NO_ESC
+	LD	HL,BUFFER
+	LD	(HL),0
+	JR	EXIT
+NO_ESC:	LD	HL,BUFFER
+	LD	DE,VARIAB
+	LD	BC,4
+	LDIR
+	ELSE
+	IFE	LENGTH - ':'
+	LD	A,':'
+	LD	(ASCII),A
+	CALL	INDATT
+	CP	ESC
+	JR	NZ,NO_ESC
+	LD	HL,BUFFER
+	LD	(HL),0
+	JR	EXIT
+NO_ESC:	LD	HL,BUFFER
+	LD	DE,VARIAB
+	LD	BC,4
+	LDIR
+	ELSE
+	CALL	INDATN
+	CP	ESC
+	JR	NZ,NO_ESC
+	LD	HL,BUFFER
+	LD	(HL),0
+	JR	EXIT
+NO_ESC:	LD	HL,BUFFER
+	LD	DE,VARIAB
+	LD	BC,LENGTH
+	LDIR
+	ENDIF
+	ENDIF
+EXIT:	POP	HL
+	POP	DE
+	POP	BC
+	POP	AF
+	ENDM
+;............................................................................
+
+
+
+
+MOVEW	MACRO	DESTIN,SOURCE
+	LD	HL,(SOURCE)
+	LD	(DESTIN),HL
+	ENDM
+;............................................................................
+MOVEV	MACRO	DESTIN,SOURCE 	;LOADS DESTINATION WITH CONTENTS OF SOURCE
+	LOCAL	EXIT,NEXT
+
+	LD	HL,SOURCE
+	LD	DE,DESTIN
+NEXT:	LD	A,(HL)
+	INC	HL
+	CP	'#'
+	JR	Z,EXIT
+	LD	(DE),A
+	INC	DE
+	JR	NEXT
+EXIT:	NOP
+	ENDM
+;............................................................................
+
+MOVES	MACRO	VARIAB,MESAGE ;LOAD DESTINATION WITH MESSAGE
+	LOCAL	STRING,EXIT,TELOS,NEXT  ;E.G. MOVES ANANTH,'3567'
+	LD	HL,STRING
+	LD	DE,VARIAB-1
+NEXT:	INC	DE
+	LD	A,(HL)
+	INC	HL
+	LD	(DE),A
+	CP	'#'
+	JR	NZ,NEXT
+	JR	EXIT
+
+STRING:	DEFM	MESAGE
+TELOS:	DEFM	'#'
+EXIT:	NOP
+	ENDM
+
+;............................................................................
+GRAPH	MACRO	;	GRAPHICS MODE OF VT100
+	LD	HL,GRAFON
+	CALL	WR_MES
+	ENDM
+;............................................................................
+NOGRAF	MACRO
+	LD	HL,GRAOFF
+	CALL	WR_MES
+	ENDM
+;............................................................................
+; GRAPHICS INITIALIZATION OF VT100
+GR_INI	MACRO
+	LD	HL,GRAINI
+	CALL	WR_MES
+	ENDM
+;............................................................................
+FRAME	MACRO	X1,Y1,X2,Y2	;DISPLAY RECTANGULAR ON SCREEN
+
+	GRAPH
+	LD	E,X1
+	LD	D,Y1
+	LD	H,X2
+	LD	L,Y2
+	CALL	_FRAME
+	NOGRAF
+	ENDM
+
+
+;............................................................................
+

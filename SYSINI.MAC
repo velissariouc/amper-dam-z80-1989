@@ -1,0 +1,306 @@
+.Z80
+CSEG
+;**************************  DATE=11-01-88  **********************
+;
+;	PROGRAM : S Y S I N I . M A C
+;
+;
+	EXT	STACK,RAM,SIOB_IT,CTCINT,STACBD
+	EXT	TIMTBL,TIMBUF,LEVTBL,LEVNUM
+	EXT	VCOUTB,VCOPNT,VCTTPT,VCERR
+	EXT	RAMINI
+;
+;...............................................................
+;
+	GLOBAL		SYSINI,MEMCLR,PIOINI,CTCINI,SIOINI,SIOIN3
+	GLOBAL		LOPCTL,CONSL0,CONSL1,SIOIN1,SIOIN2,SIOIN3
+	GLOBAL		MEMCL1,SIODB,SIOCB,SIODA,SIOCA
+;
+;...............................................................
+;
+MAXRAM	EQU	2000H			;8K RAM
+CTC0	EQU	40H			;CPU CTC CHANNEL 0
+CTC1	EQU	41H			;CPU CTC CHANNEL 1
+CTC2	EQU	42H			;CPU CTC CHANNEL 2
+CTC3	EQU	43H			;CPU CTC CHANNEL 3
+;...................................................
+SCTC0	EQU	20H			;SAFETY CTC CHANNEL 0
+SCTC1	EQU	21H			;SAFETY CTC CHANNEL 1
+SCTC2	EQU	22H			;SAFETY CTC CHANNEL 2
+SCTC3	EQU	23H			;SAFETY CTC CHANNEL 3
+;...................................................
+SIOCA	EQU	49H			;CPU SIO CONTROL PORT A
+SIODA	EQU	48H			;CPU SIO DATA PORT A
+SIOCB	EQU	4BH			;CPU SIO CONTROL PORT B
+SIODB	EQU	4AH			;CPU SIO DATA PORT B
+;...................................................
+SSIOCA	EQU	25H			;SAFETY SIO CONTROL PORT A
+SSIODA	EQU	24H			;SAFETY SIO DATA PORT A
+SSIOCB	EQU	27H			;SAFETY SIO CONTROL PORT B
+SSIODB	EQU	26H			;SAFETY SIO DATA PORT B
+;...................................................
+PIOCA	EQU	45H			;CPU PIO CONTROL PORT A
+PIODA	EQU	44H			;CPU PIO DATA PORT A
+PIOCB	EQU	47H			;CPU PIO CONTROL PORT B
+PIODB	EQU	46H			;CPU PIO DATA PORT B
+;...................................................
+SPIOCA	EQU	29H			;SAFETY PIO CONTROL PORT A
+SPIODA	EQU	28H			;SAFETY PIO DATA PORT A
+SPIOCB	EQU	2BH			;SAFETY PIO CONTROL PORT B
+SPIODB	EQU	2AH			;SAFETY PIO DATA PORT B
+;...................................................
+R0	EQU	00
+R1	EQU	01
+R2	EQU	02
+R3	EQU	03
+R4	EQU	04
+R5	EQU	05
+R6	EQU	06
+R7	EQU	07
+;;;WR0	COMMANDS
+RESI	EQU	10H
+ER	EQU	30H
+CHRST	EQU	18H
+EIONRC	EQU	20H
+NC	EQU	00H
+;;;WR1	COMMANDS
+DRCVRI	EQU	00			;DISABLE RECEIVE INTERRUPTS
+EXTIE	EQU	01H			;EXTERNALINTERRUPT ENABLE
+XMTRIE	EQU	02H			;TRANSIMIT INTERRUPT ENABLE
+SAVECT	EQU	04H			;STATUS AFFECTS VECTOR
+PDAVCT	EQU	18H			;RX INTERRUPT ON ALL CHARACTERS
+PAVCT	EQU	10H			;  ''   ''     '' ''+PARITY
+					;PARITY DOESN'T AFFECTS VECTOR
+;;;WR2	COMMANDS
+IV	EQU	00
+;;;WR3	COMMANDS
+RENABL	EQU	01H			;RECEIVE ENABLE
+B8	EQU	0C0H			;RECEIVE 8BITS/CHARACTER
+;;;WR4	COMMANDS
+S2	EQU	0CH			;2STOP BITS/CHARACTER
+S1	EQU	04			;1 STOP BIT
+C16	EQU	40H			;X16 CLOCK MODE
+;;;WR5	COMMANDS
+XENABL	EQU	08H			;TRANSMITER ENABLE
+T8	EQU	60H			;TRANSMITE 8BITS/CHARACTER
+RTS	EQU	02H
+DTR	EQU	80H
+TBEM	EQU	2
+RXCA	EQU	0
+CTS	EQU	5
+;
+;***************************************************************
+;		INITIALISATION  OF PERIPHERAL DEVICES
+;***************************************************************
+SYSINI:
+;
+;***************************************************************
+;		PIO   INITIALISATION
+;***************************************************************
+;
+PIOINI:
+	NOP
+	LD	A,0FH
+	OUT	(SPIOCB),A
+	OUT	(PIOCB),A			
+	LD	A,4FH
+	OUT	(SPIOCA),A
+	OUT	(PIOCA),A
+;
+;***************************************************************
+;		CTC   INITIALISATION
+;***************************************************************
+;
+;...............................................................
+;		CPU CTC
+;...............................................................
+CTCINI:
+	NOP
+	LD	A,03			;RESET ALL CTC CHANNELS
+	OUT	(CTC0),A	
+	OUT	(CTC1),A
+	OUT	(CTC2),A
+	OUT	(CTC3),A
+;...................................................
+;	SET BAUD RATE CHANNELS
+;...................................................
+	LD	A,17H
+	OUT	(CTC0),A		;TIMER,P=16
+	LD	A,3
+	OUT	(CTC0),A		;CHANNEL A  (COMM=4800 BAUD)
+	LD	A,17H			;TIMER,P=16
+	OUT	(CTC1),A
+	LD	A,3
+	OUT	(CTC1),A		;CHANNEL B  (VDU=4800 BAUD)
+;...................................................
+;	SET INTTERRUPT CHANNELS
+;
+;Clock speed : 3.68 MHZ
+;	Interrupts of 5msecs and 10 msecs
+;	Interrupt of 10 msecs is the working interrupt
+;
+;...................................................
+	LD	A,0B7H		
+	OUT	(CTC2),A
+	LD	A,70			;TIMER,P=16,TC=70 -> INT = 5 msecs
+	OUT	(CTC2),A
+	LD	A,0B7H
+	OUT	(CTC3),A
+	LD	A,140			;TIMER,P=256,TC=140 -> INT = 10 msecs
+	OUT	(CTC3),A
+;...................................................
+	LD	HL,CTCINT
+	LD	A,L
+	OUT	(CTC0),A
+;...............................................................
+;		SAFETY CTC
+;...............................................................
+;
+	LD	A,03			;RESET ALL CTC CHANNELS	
+	OUT	(SCTC0),A	
+	OUT	(SCTC1),A
+	OUT	(SCTC2),A
+	OUT	(SCTC3),A
+;...................................................
+	LD	A,17H		;COUNTER MODE
+	OUT	(SCTC0),A	; " " " " " "
+	LD	A,12*4		;
+	OUT	(SCTC0),A	;BAUD RATE 300
+	LD	A,17H		;COUNTER MODE
+	OUT	(SCTC1),A	; " " " " " "
+	LD	A,12*4		;
+	OUT	(SCTC1),A	;BAUD RATE 300
+;
+;***************************************************************
+;		SIO   INITIALISATION
+;***************************************************************
+;
+SIOINI:
+	NOP
+	CALL	LOPCTL			;REFRESH SAFETY LOOP CONTROL
+	LD	C,SIOCB			;INIT SIO CHANNEL B
+	CALL	SIOIN1
+	LD	C,SIOCA			;INIT SIO CHANNEL A
+	CALL	SIOIN1
+;...................................................
+	CALL	LOPCTL
+	LD	C,SSIOCA		;INIT SAFETY SIO CHANNEL A
+	CALL	SIOIN1		
+	LD	C,SSIOCB		;INIT SAFETY SIO CHANNEL B
+	CALL	SIOIN1		
+;	CALL	SIOIN2
+	CALL	LOPCTL
+	JR 	MEMCLR
+;...................................................
+SIOIN1:		
+	LD	A,R0+CHRST		;SIO RESET
+	OUT	(C),A
+	LD	A,R1+RESI		;RES INTER
+	OUT	(C),A
+	LD	A,DRCVRI
+	OUT	(C),A
+	LD	A,R4+RESI
+	OUT	(C),A
+	LD	A,C16+S1		;8BIT+2STOP BITS+16*CLK
+	OUT	(C),A
+	LD	A,R3+RESI
+	OUT	(C),A
+	LD	A,B8+RENABL
+	OUT	(C),A
+	LD	A,R5+RESI
+	OUT	(C),A
+	LD	A,T8+XENABL
+	OUT	(C),A
+	XOR	A
+	OUT	(C),A
+	DEC	C
+	IN	A,(C)
+	IN	A,(C)
+	IN	A,(C)
+	RET
+;...................................................
+SIOIN2:
+	LD	C,SIOCB
+	LD	A,R2+RESI
+	OUT	(C),A
+	LD	HL,SIOB_IT
+	LD	A,L
+	OUT	(C),A
+	LD	A,R1+RESI
+	OUT	(C),A
+	LD	A,SAVECT+PAVCT
+	OUT	(C),A
+	RET
+;...................................................
+SIOIN3:
+	NOP				;RESET CPU SIO CHANNEL B
+	PUSH	AF
+	LD	A,ER
+	OUT	(SIOCB),A
+	IN	A,(SIODB)
+	IN	A,(SIODB)
+	IN	A,(SIODB)
+	POP	AF
+	RET
+;
+;***************************************************************
+;		CLEAR  MEMORY
+;***************************************************************
+;
+MEMCLR:
+	NOP
+	CALL	LOPCTL			;REFRESH SAFETY LOOP CONTROL
+;
+;
+; DISABLED MEMORY CLEAR COMMAND
+	LD	BC,MAXRAM
+	LD	HL,STACK+1		;EXCLUDING STACK AREA
+	LD	DE,STACK+2
+	LD	(HL),00H
+	LDIR
+	CALL	LOPCTL
+;...................................................
+	LD	A,(LEVNUM)		;GET NUMBER OF LEVELS TO RUN
+	SLA	A
+	LD	B,A
+	LD	HL,TIMTBL		;POINT TO LEVEL TIME CONSTANTS
+	LD	DE,TIMBUF		;POINT TO LEVEL TIMERS
+MEMCL1:
+	LD	A,(HL)			;GET TIME CONSTANT 
+	LD	(DE),A			;INITIALISE TIMER
+	INC	HL
+	INC	DE
+	DJNZ	MEMCL1
+;...................................................
+	LD	HL,VCOUTB		;CONSOL INITIALISATION
+	LD	(VCOPNT),HL
+	LD	(VCTTPT),HL
+	CALL	VCERR
+	RET
+;
+;***************************************************************
+;		LOOP   CONTROL
+;***************************************************************
+;
+LOPCTL:
+	NOP
+	LD	A,0FFH		;DATA PROSOXH
+	OUT	(PIODB),A		;EXODOS GIA STROBE
+	RET
+;***************************************************************
+;
+CONSL1:
+	LD	A,R0+RESI
+	OUT	(SIOCA),A
+	IN	A,(SIOCA)
+	BIT	RXCA,A
+	RET
+CONSL0:
+	LD	A,R0+RESI
+	OUT	(SIOCA),A
+	IN	A,(SIOCA)
+	BIT	TBEM,A
+	RET
+;TELOS
+
+ 

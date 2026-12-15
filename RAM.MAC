@@ -1,0 +1,291 @@
+
+
+.Z80
+
+   DSEG
+;*********************  DATE=15-01-88  ***********************
+;
+;	PROGRAM : S Y S R A M . M A C
+;
+;........................................................................
+
+
+
+  GLOBAL RAM,STACK,STACBD,SCHBUF,TIMBUF,FLGBUF,LEVCNT,VCADH,VCOPNT,VCOCNT
+  GLOBAL VCTPNT,VCK,VCADL,VCTTPT,VCTX,VCOUTB,SAVSTK,RAMINI
+  GLOBAL SILRAM	
+;........................................................................
+
+RAM	EQU	9000H
+STACSZ	EQU	511			;SIZE OF STACK
+
+;***************************************************************
+;		SYSTEM RAM  AREA
+;
+;***************************************************************
+;		STACK AREA
+;...............................................................
+;
+SILRAM:	DS	512       
+STACBD:	DS	511			;STACK BODY
+STACK:	DS	1			;TOP OF STACK
+
+;
+;...............................................................
+;		CONS  RAM
+;...............................................................
+;
+VCOUTB:	DS	256
+VCTX:	DS	10
+VCOCNT:	DS	1
+VCTPNT:	DS	2
+VCK:	DS	1
+VCADL:	DS	1
+VCADH:	DS	1
+VCOPNT:	DS	2
+VCTTPT:	DS	2
+;
+;...............................................................
+;		RTSYS  RAM
+;...............................................................
+;
+SCHBUF:	DS	20			;LEVEL ACTIVATION BUFFER
+TIMBUF:	DS	20			;LEVEL TIMERS
+FLGBUF:	DS	10			;LEVEL ACTIVE FLAGS
+LEVCNT:	DS	1			;NUMBER OF LEVELS COUNTER
+SAVSTK:	DS	2
+RAMINI:	DS	1
+
+; *****TELOS PELOY****
+;=========================================================================
+
+   INCLUDE B:M-SCRN.MAC
+
+  EXT	INDATA,IN_KEY,HV_POS,WR_MES,CL_SCR,REVON,REVOFF,BLION,BLIOFF,_FRAME
+  EXT	GRAFON,GRAOFF,GRAINI,H_LINE,V_LINE,SAVE_C,REST_C,STRIN_
+  EXT	WR_DEC,ASCBIN,OUTPUT,MP16,BINASC,DIV32
+
+
+
+;........SCREEN..........................................................
+  GLOBAL ESC,CR,B_C_D,BINARY,VARIAB,BUFFER,ASCII,AUXAUX,AUXMEM
+
+;........APLICATION......................................................
+  GLOBAL Q_SETP,Q_REAL,H_KAT,H_AN,DUM1,ERBY1,ERBY2,ERBY3,W_REA2,NEWDAT,TMAX
+  GLOBAL W_REA1,KAPPAs,QDEADs,MXBUFs,H_KMXs,OFFANs,SLACKs,CNTMEs,RUNCOs
+  GLOBAL W_REA3,W_REA4,W_REA5,W_REA6,DUM1,W3ASCI,W4ASCI,W5ASCI,W6ASCI,ANABIN
+  GLOBAL REFSTA,FLTSTA,DILSTA,PRAGMA,EPITHI,ANANTH,KATANT,W1ASCI,W2ASCI
+  GLOBAL EPITH2,STRI_2,PROMPT,RESULT,ARDDAT,MODEs,MWATs,Q_HEs,RFRFLG
+  GLOBAL W_20s,DAY,DAYs,HOUR,HOURs,MINUTE,MINUTs,TIMFLG,DAYNs,MWATr,Q_HEr
+  GLOBAL T1,T1PHA2,T2,HOUR1,HOUR2,MIN1,MIN2,H_FUTs,LAKVOL,QMAXs,HLAKEs,POWERs
+  GLOBAL POWR1s,POWR2s,QREQUI,H_FUTb,PR_DAY,VOLUME,RECURS,IY_11,LKVOLb
+  GLOBAL MONADA,QGENER,TGENER,POWMAX,MWATr,Q_HEr,VAR,SECOND,SECONs,ENDMIN
+  GLOBAL H_FUT2,LAKVO2,LKVOL2,MAXPAR,DAYSUM,ARDSUM,T1PH3,H_PH3,DAYPH3
+  GLOBAL KAPPAe,QDEADe,MXBUFe,H_KMXe,OFFANe,SLACKe,CNTMEe,RUNCOe,W_20se
+  GLOBAL MWATe,Q_HEe,ARDATe,RANGEs,KAPPA,Q_DEAD,MAXBUF,H_KMAX,OFFANA,SLACK
+  GLOBAL CNT_ME,RUNCON,W_20,QSETP2,ERBY4,ERBY5,ERBY6,BEEPER,BELCNT,ARDCNT
+  GLOBAL ARDCON,NEATIM,KLISH,KLISHs,AYRIO,ASTERI,MAXVOL
+
+;........................................................................
+
+ESC     EQU     1BH
+CR      EQU     0DH
+BELCNT	EQU	4
+ARDCON  EQU     420
+;...................................................................
+;	USER RAM
+;...................................................................
+
+DUM1:	DS	18
+BUFFER:	DS	20	;USED BY MACRO READ, MAX INPUT 20 CHARS
+ASCII:	DS	6	;USED BY MACRO
+REFSTA:	DS      2	;BIT 0=PERMITS SCREEN REF
+			;BIT 1=NEW DYNAMIC FIELDS
+			;BIT 2=NEW SECOND
+			;BIT 3=PROGNOSI ACTIVE
+			;REST ARE FREE
+
+;.........................
+QSETP2:	DS	2
+RESULT:	DS      2
+RFRFLG	EQU	0
+NEWDAT	EQU	1
+TIMFLG	EQU	2
+ARDDAT:	DS	252	;ardeysis data : 7 days X (12 paroxes X 3 digits)
+;.....................
+MWATs:	DS	264	;power - water supply data TABLE
+BINARY:	DS      2	;MACRO
+B_C_D:	DS	7	; ''
+VARIAB:	DS      2	; ,,
+AUXAUX:	DS      2	; ''
+
+Q_HEs:	DS	500	;paroxi - stathmi data TABLE
+;...........................G XPHSTIDIS..................................
+ 	GLOBAL	RTUSPD,LOPBYT,TEMPBF,IERBY1,IERBY2,IERBY3,IERBY4
+LOPBYT:	DS	1
+RTUSPD:	DS	128
+TEMPBF:	DS	3
+IERBY1	EQU	RTUSPD
+IERBY2	EQU	RTUSPD+1
+IERBY3	EQU	RTUSPD+2
+IERBY4	EQU	RTUSPD+4
+;...........................................................................
+   CSEG 
+;THE FOLLOWING MACROS WHEN EXPANDED INCLUDE DATA SEGM USED HERE
+;TO RESERVE SPACE IN RAM
+VAR:
+   
+   STRING  DAYs,9	;ASCII DAY E.G. 'DEYTERA'
+   BYTE    DAY,1		;NUMBER OF DAY, 1->DEYTERA 7->KYRIAKH
+   STRING  DAYNs,1,'1'	;ASCII NUMBER OF DAY E.G. '3#'
+   STRING  HOURs,2,'00'	;ASCII HOUR '24#'
+   BYTE	   HOUR,0	;BINARY HOUR
+   BYTE    MINUTE,0	
+   STRING  MINUTs,2,'00'
+
+   BYTE    DILSTA,2CH
+   WORD    FLTSTA,60H
+;...... FROM LOCAL ......
+   WORD    Q_SETP,54
+   WORD    Q_REAL,55
+   WORD    H_KAT,3881
+   WORD    H_AN,3910
+   WORD    W_REA1,111
+   WORD    W_REA2,222
+   WORD    W_REA3,333
+   WORD    W_REA4,444
+   WORD    W_REA5,555
+   WORD    W_REA6,666
+   WORD    ERBY1,0FFH
+   WORD    ERBY2,0FFH
+   WORD    ERBY3,0FFH
+   WORD    ERBY4,0FFH
+   WORD	   ERBY5,0FFH
+   WORD	   ERBY6,0FFH
+;...................
+   STRING  W1ASCI,3,'111'	;ASCII DAM WIDTH
+   STRING  W2ASCI,3,'222'
+   STRING  W3ASCI,3,'333'
+   STRING  W4ASCI,3,'444'
+   STRING  W5ASCI,3,'555'
+   STRING  W6ASCI,3,'666'
+   STRING  ANANTH,4,'3910'
+   WORD    ANABIN,3910
+   STRING  KATANT,4,'3881'
+   STRING  EPITHI,2,'00'   ;ASCII Q_SETP
+   STRING  PRAGMA,2,'55'   ;ASCII Q_REAL
+   STRING  EPITH2,2,'00'   ;ASCII epithimiti timi set by user at central
+   STRING  STRI_2,2,'  '
+;.......PARAMETROI LEITOYRGIAS...
+   STRING  KAPPAs,3,'192'
+   STRING  QDEADs,1,'1'
+   STRING  MXBUFs,2,'60'
+   STRING  H_KMXs,3,'400'
+   STRING  OFFANs,3,'110'
+   STRING  SLACKs,1,'3'
+   STRING  CNTMEs,2,'33'
+   STRING  RUNCOs,1,'2'
+   STRING  W_20s,2,'10'
+;
+   WORD    KAPPA,192
+   WORD    Q_DEAD,1
+   WORD    MAXBUF,60
+   WORD    H_KMAX,400
+   WORD    OFFANA,110
+   WORD    SLACK,3
+   WORD    CNT_ME,33
+   WORD    RUNCON,2
+   WORD    W_20,10
+   STRING  KLISHs,4,'3594'
+   WORD    KLISH,2995
+   WORD	   MAXVOL,10333
+;..........................
+   STRING  AYRIO,9
+   STRING  PROMPT,2,'E='
+   WORD    ARDCNT
+   STRING  MODEs,19,'EIdIKO    pPOcPAMMA'
+   STRING  T1,4      ; start time (PROGNO)
+   STRING  T1PHA2,4  ; start time of Phase2
+   STRING  T1PH3,4
+   STRING  H_PH3,4
+   BYTE    DAYPH3
+   STRING  T2,4      ; end time   (PROGNO)
+   STRING  TMAX,4
+   STRING  HOUR1,2	;	     ,,
+   STRING  HOUR2,2	;            ,,
+   STRING  MIN1,2	;            ,,
+   WORD	   ENDMIN
+   STRING  MIN2,2	;            ,,
+   STRING  SECONs,2,'00';            ,,
+   BYTE    SECOND,0	;            ,,
+   STRING  H_FUTs,4  ; future height (predicted) of ananti
+   STRING  H_FUT2,4  
+   STRING  LAKVOL,5  ; volume of lake
+   STRING  LAKVO2,5
+   STRING  QMAXs,2   ; maximum water supply that lake can give
+   STRING  HLAKEs,4  ; height of lake's water
+   STRING  POWERs,2  ; power of generator
+   STRING  POWR1s,2  ; power of 1st generator
+   STRING  POWR2s,2  ; power of 2nd generator
+   WORD    QREQUI    ; pointer to Q required by watering program
+   WORD    H_FUTb
+   BYTE    PR_DAY,(DAY)    ; stores number of day (used by find_q)
+   WORD    VOLUME    ; result of integration
+   BYTE    RECURS    ; recursion flag
+   BYTE    IY_11,0
+   WORD    LKVOLb
+   WORD    LKVOL2
+   BYTE    MONADA    ;number of active generators
+   BYTE	   MAXPAR    ;maximum paroxi
+   WORD    QGENER    ;generator's water supply
+   WORD    TGENER    ;Time that generator works
+   STRING  POWMAX,2  ;maximum permissimible power
+   STRING  RANGES,3,'030'  ;look ahead time for 'aneparkeia stathmis'
+;..end of progno variables
+   STRING  ASTERI,1,' '
+   STRING  ARDSUM,5  ;weekly water consumption
+   STRING  DAYSUM,5  ;daily average water consumption
+   STRING  AUXMEM,6  ; auxiliary memory used by BTOASC (SCREEN.MAC)
+   BYTE	   BEEPER,BELCNT
+   STRING  NEATIM,2,'00'	;used in programma ardeysis
+   RET
+;...........................................................................
+;we remain in codesegment (rom)  
+MWATr:  DEFM   '076#079#083#088#093#098#103#108#114#119#124#129#134#139#146#'
+        DEFM   '156#168#175#175#175#175#000#'
+        DEFM   '077#077#081#085#090#094#098#103#108#113#117#122#127#132#136#'
+        DEFM   '142#150#159#168#177#177#000#'
+        DEFM   '075#075#079#084#088#093#097#101#105#109#113#118#122#127#132#'
+        DEFM   '136#141#148#157#166#176#000#'
+Q_HEr:  DEFM   '0000#0005#0007#0010#0012#0014#0015#0017#0019#0020#0022#0023#'
+	DEFM   '0024#0026#0027#'
+        DEFM   '0028#0030#0031#0032#0033#0034#0035#0037#0038#0039#'
+        DEFM   '0040#0041#0042#0043#0044#0045#0046#0047#0048#0049#0050#0051#'
+	DEFM   '0052#0053#0054#'
+        DEFM   '0054#0055#0056#0057#0058#0059#0060#0061#0061#0062#'
+        DEFM   '0063#0064#0065#0066#0067#0067#0068#0069#0070#0071#0071#0072#'
+	DEFM	'0073#0074#0074#'
+        DEFM   '0075#0076#0077#0078#0078#0079#0080#0081#0081#0082#'
+        DEFM   '0083#0084#0084#0085#0086#0086#0087#0088#0089#0089#0090#0091#'
+	DEFM	'0091#0092#0093#'
+        DEFM   '0094#0094#0095#0096#0096#0097#0098#0098#0099#0100#'
+;
+;
+;.......EPROM AREA.........................................................
+EEPROM	EQU	0C000H
+;.......PARAMETROI LEITOYRGIAS...
+KAPPAe	EQU	EEPROM	;ASCII K
+QDEADe	EQU	EEPROM+4	;ASCII
+MXBUFe	EQU	EEPROM+2+4	;
+H_KMXe	EQU	EEPROM+3+2+4
+OFFANe	EQU	EEPROM+4+3+2+4
+SLACKe	EQU	EEPROM+4+4+3+2+4
+CNTMEe	EQU	EEPROM+2+4+4+3+2+4
+RUNCOe	EQU	EEPROM+3+2+4+4+3+2+4
+W_20se	EQU	EEPROM+2+3+2+4+4+3+2+4
+MWATe	EQU	EEPROM+45+9
+Q_HEe	EQU	EEPROM+264+45+9
+ARDATe	EQU	EEPROM+500+264+45+9
+;.......END OF SYSRAM.......................................................
+
+

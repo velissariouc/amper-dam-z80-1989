@@ -1,0 +1,274 @@
+
+.Z80
+CSEG
+;************************  DATE=02-02-88  *****************************
+;
+;	PROGRAM : D A M S Y S . M A C
+;
+	EXT	SYSINI,USEINI,LEVCNT,SCHBUF,TIMBUF
+	EXT	FLGBUF,LOOP,LEV1,LEV2,LEV3,LEV4
+	EXT	LEV5,LEV6,LEV7,LEV8,LEV9,LEV10
+	EXT	STACK,CONSOL
+;...............................................................
+;
+	GLOBAL		CTCINT,SIOINT,CTC3IT,CTC2IT,SIOB_IT,SCHED
+	GLOBAL		SYSLOP,TIMTBL,LEVTBL,LEVNUM,LEVEL
+	GLOBAL		SYS1,CTC3I1,CTC3I2,CTC3I3,SCHED1,SCHED2
+	GLOBAL		SCEXIT,CTC3I4
+;
+;...............................................................
+;
+CSEG
+PRGRAM:
+	DI
+	LD	SP,STACK		;SET STACK POINTER
+	JR	SYS1
+;...............................................................
+	ORG	PRGRAM+18H
+;
+;***************************************************************
+;	INTERRUPT  VECTOR  TABLE
+;***************************************************************
+;
+CTCINT:	DEFW	00H			;CTC CHANNEL 0
+	DEFW	00H			;CTC CHANNEL 1
+	DEFW	CTC2IT			;CTC CHANNEL 2
+	DEFW	CTC3IT			;CTC CHANNEL 3
+;...............................................................
+SIOINT:	DEFW	00H
+	DEFW	00H
+	DEFW	00H
+	DEFW	00H
+	DEFW	00H
+	DEFW	00H
+	DEFW	00H
+	DEFW	00H
+;
+;...............................................................
+;
+	ORG	PRGRAM+38H
+	JP	PRGRAM
+;
+;...............................................................
+;
+	ORG	PRGRAM+66H
+	RETN
+;
+;***************************************************************
+;			INITIALISATION
+;***************************************************************
+;
+SYS1:
+	CALL	SYSINI			;SYSTEM INITIALISATION
+	CALL	USEINI			;USER INITIALISATION
+;	LD	BC,0000H
+;XLOP:
+;	LD	A,B
+;	OR	C
+;	JR	Z,XLOP1
+;	DEC	BC
+;	JR	XLOP
+;XLOP1:
+;...............................................................
+;
+	LD	HL,CTCINT
+	LD	A,H
+	LD	I,A
+	IM	2
+	EI				;START INTERRUPTS
+	JP	SYSLOP			;EXECUTE LOOP 
+;
+;***************************************************************
+;		INTERRUPT SERVICE ROUTINES
+;***************************************************************
+;		SIO CHANNEL B ISR
+;...............................................................
+;
+SIOB_IT:
+	NOP
+	PUSH	AF
+	POP	AF
+	EI
+	RETI
+;
+;...............................................................
+;		CTC CHANNEL 2 ISR
+;...............................................................
+;
+CTC2IT:
+	NOP
+	PUSH	AF
+	POP	AF
+	EI
+	RETI
+;...............................................................
+;		CTC CHANNEL 3 ISR
+;...............................................................
+;
+CTC3IT:
+	NOP
+	PUSH	AF
+	PUSH	BC
+	PUSH	DE
+	PUSH	HL
+	PUSH	IX
+	LD	IX,TIMTBL		;IX -> LEVEL TIME CONSTANT TABLE
+	LD	DE,SCHBUF		;DE -> LEVEL ACTIVATION BUFFER
+	LD	HL,TIMBUF		;HL -> LEVEL TIMERS
+	LD	A,(LEVNUM)		;GET NUMBER OF LEVELS
+	LD	(LEVCNT),A		;INITIALISE LEVEL COUNTER
+CTC3I1:
+	LD	C,(HL)
+	INC	HL
+	LD	B,(HL)			;GET CURRENT LEVEL TIMER
+	DEC	BC
+	LD	A,B
+	OR	C			;LEVEL TIMER = 0 ?
+	JR	NZ,CTC3I3
+	LD	A,(DE)
+	CP	0FFH			;LEVEL IS LOOPING ?
+	JR	Z,CTC3I2
+	INC	A
+	LD	(DE),A			;ACTIVATE LEVEL 1 TIME
+CTC3I2:
+	LD	A,(IX)			;GET LEVEL TIME CONSTANT
+	DEC	HL
+	LD	(HL),A
+	LD	A,(IX+1)		;GET LEVEL TIME CONSTANT LSBYTE
+	INC	HL
+	LD	(HL),A			;INITIALISE LEVEL TIMER
+	JR	CTC3I4
+CTC3I3:
+	DEC	HL
+	LD	(HL),C			;RESTORE LEVEL TIMER
+	INC	HL
+	LD	(HL),B
+CTC3I4:
+	INC	DE			;POINT TO NEXT LEVEL ACT COUNTER
+	INC	HL			;POINT TO NEXT LEVEL TIMER
+	INC	IX
+	INC	IX			;POINT TO NEXT LEVEL TIME CONSTANT
+	LD	A,(LEVCNT)
+	DEC	A
+	LD	(LEVCNT),A
+	JR	NZ,CTC3I1		;ALL LEVELS PROCESSED ?
+	CALL	CONSOL
+	LD	HL,SCHED		;SCHEDULER START ADDRESS -> HL
+	PUSH	HL
+	RETI				;START SCHEDULER ROUTINE
+;...............................................................
+;	ROUTINE SCHEDULER     (FLOATING BETWEEN INT5MS AND LOOP)
+;...............................................................
+SCHED:
+	LD	IX,LEVTBL		;INITIALISE LEVEL POINTER
+	LD	DE,SCHBUF
+	LD	HL,FLGBUF		;HL -> LEVEL ACTIVE FLAGS
+	LD	A,(LEVNUM)		;GET NUMBER OF LEVELS
+	LD	B,A			;INITIALISE LEVEL COUNTER
+SCHED1:
+	LD	A,(DE)
+	CP	0
+	JR	Z,SCEXIT			;TIME TO RUN ?
+	BIT	0,(HL)			;LEVEL INTERRUPTED ?
+	JR	Z,SCHED2
+	POP	IX
+	POP	HL
+	POP	DE
+	POP	BC
+	POP	AF
+	EI
+	RET				;RETURN TO INTERRUPTED LEVEL
+SCHED2:
+	SET	0,(HL)			;LEVEL ACTIVATED
+	EI
+	PUSH	BC
+	PUSH	DE
+	PUSH	HL
+	PUSH	IX
+	PUSH	IY			;SCHEDULER PROTECTION FROM USER
+	CALL	LEVEL			;EXECUTE LEVEL ROUTINES
+	POP	IY
+	POP	IX
+	POP	HL
+	POP	DE
+	POP	BC
+	DI
+	LD	A,(DE)
+	DEC	A			;LEVEL EXECUTED 1 TIME
+	LD	(DE),A
+	RES	0,(HL)			;LEVEL NOT ACTIVE
+	CP	5			;5 INTERRUPTS MISSED ?
+	JR	C,SCHED1
+	XOR	A
+	LD	(DE),A
+	JR	SCHED1			;ANY INTERRUPTS LOST ?
+SCEXIT:
+	INC	HL
+	INC	DE			;NEXT LEVEL PARAMETERS
+	INC	IX
+	INC	IX
+	DJNZ	SCHED1			;ALL LEVELS EXAMINED ?
+	POP	IX
+	POP	HL
+	POP	DE
+	POP	BC
+	POP	AF
+	EI
+	RET				;POP LOOP  & RETURN TO LOOP ROUTINES
+LEVEL:
+	LD	L,(IX)			;LEVEL START ADDRESS LSBYTE
+	LD	H,(IX+1)		;LEVEL START ADDRESS MSBYTE
+	JP	(HL)			;EXECUTE LEVEL & RETURN FROM LEVEL
+;***************************************************************
+;			MAIN   LOOP
+;***************************************************************
+;
+SYSLOP:
+	CALL	LOOP			;EXECUTE  LOOP ROUTINES
+	JR	SYSLOP
+;
+;***************************************************************
+;		SCHEDULER  TABLES
+;
+;		LEVEL TIME CONSTANTS
+;...............................................................
+;
+;	INTERRUPT TIME-BASE : 10 msecs
+;
+TIMTBL:	DEFW	103			;LEVEL1 TC 1 sec clock
+	DEFW	1			;LEVEL2 TC 10 msec receive
+	DEFW	2			;LEVEL3 TC 20 ms transmit
+	DEFW	30			;LEVEL4 TC 300 ms refresh
+	DEFW	100			;LEVEL5 TC 1 sec
+;
+	DEFW	6000			;LEVEL6 TC 1 min
+	DEFW	1000			;LEVEL7 TC
+	DEFW	2000			;LEVEL8 TC
+	DEFW	6000			;LEVEL9 TC
+	DEFW	12000			;LEVEL10 TC
+;...............................................................
+;
+;		LEVEL START ADDRESSES
+;...............................................................
+;
+LEVTBL:
+;
+	DEFW	LEV1
+	DEFW	LEV2
+	DEFW	LEV3
+	DEFW	LEV4
+	DEFW	LEV5
+	DEFW	LEV6
+	DEFW	LEV7
+	DEFW	LEV8
+	DEFW	LEV9
+	DEFW	LEV10
+;...............................................................
+;
+			;NUMBER OF LEVELS TO EXECUTE
+;...............................................................
+;
+LEVNUM:	DEFB	5			;5 LEVELS
+;
+;TELOS
+

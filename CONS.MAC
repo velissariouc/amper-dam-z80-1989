@@ -1,0 +1,274 @@
+.Z80
+CSEG
+;******************  DATE=14-12-87  ***************************
+;
+;...............................................................
+;
+        EXTERNAL        VCOCNT,VCTPNT,VCK,VCADL,VCADH,VCOPNT
+        EXTERNAL        VCTTPT,VCTX,CONSL1,CONSL0
+;
+;...............................................................
+;
+        GLOBAL          CONSOL,VCERR
+;
+;...............................................................
+;
+SIODA	   EQU     48H                     ;CONSOL OUTPUT PORT
+;
+;...............................................................
+;
+;*****    CONSOLE   ********
+;
+;    YPOPROGRAMMA   EPIKOINONIAS ME CONSOLA
+;
+;
+;
+;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;; C O N S O L  ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;; ;
+;;;;;;; MODIFIED AND DOCUMENTED BY G.CHRISTIDIS ;;;;;;; 13-12-85 ;;;;;;;;;;;;;
+;
+;       ***********************************************************
+;       *                                                         *
+;       *   I N S T R U C T I O N S   T O   U S E                 *
+;       *   -------------------------------------                 *
+;       *                                                         *
+;       *   THE ASTERISK "*" PROMPTS YOU TO TYPE THE LOCATION     *
+;       *   YOU WANT TO DISPLAY FOLLOWED BY "SP".                 *
+;       *   AUTOMATICALLY THE SYSTEM DISPLAYS THE DATA IN THE     *
+;       *   SPECIFIED LOCATION                                    *
+;       *   THEN,                                                 *
+;       *   PRESSING OF "LF" DISPLAYS THE NEXT LOCATION           *
+;       *   PRESIING OF "U"  DISPLAYS THE PREVIOUS LOCATION       *
+;       *   PRESSING OF "L"  DISPLAYS THE CURRENT CONTENT OF      *
+;       *   THE SAME LOCATION EACH TIME THE CONSOL IS CALLED      *
+;       *   PRESSING "CR" TERMINATES THE PREVIOUS COMMAND         *
+;       *   AND THE ASTERISK "*" APPEARS IN THE LEFTMOST CO-      *
+;       *   CORNER OF THE DISPLAY                                 *
+;       *                                                         *
+;       ***********************************************************
+;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+;
+;
+CONSOL:  
+        NOP
+        CALL    CONSL0          ;SUBROUTINE EXAMINES IF TX AVAILABLE FOR USE
+        RET     Z               ;IF NOT AVAILABLE : EXIT CONSOL
+;.............................
+        LD      A,(VCTTPT)      ;ELSE CHECK, ARE THERE ANY CHARS FOR TRANSMISION
+        LD      B,A
+        LD      A,(VCOPNT)      ;NOTE: (VCTTPT) : POINTER TO TX CHARS
+        CP      B               ;AND   (VCOPNT) : POINTER TO RX CHARS
+        JR      Z,CONS1         ;IF  EQUAL GOTO CONS1
+;............................
+        LD      HL,(VCTTPT)     ;ELSE, TRANSMIT NEXT CHAR FROM TX BUFFER
+        LD      A,(HL)
+        OUT     (SIODA),A
+        INC     L               ;UPDATE TX BUFFER POINTER
+        LD      (VCTTPT),HL
+        RET                     ;EXIT CONSOL
+;...........................
+CONS1:
+        CALL    CONSL1          ;SUBROUTINE TO CHECK IF RX CHAR IS AVAILABLE
+        JP      Z,CHKLOC        ;IF NOT AVAILABLE: CHECK FOR LOCATE MODE
+;...........................
+        IN      A,(SIODA)       ;ELSE, INPUT RECEIVED CHARACTER
+        AND     07FH            ;MASK M.S. BIT OF RECEIVED BYTE
+        LD      D,A
+;............................
+        CALL    VCOB4           ;LOAD RECEIVED CHARACTER
+                                ;INTO LOCATION POINTED BY (VCOPNT)
+;............................
+        LD      A,(VCK)         ;NOTE: (VCK) = STATUS
+        BIT     0,A             ;IF D(0)=0 RX CHAR IS DATA BYTE
+        LD      A,D             ;IF D(0)=1 RX CHAR IS CONTROL
+        JR      NZ,VCK1
+;...........................
+        AND     A               ;CASE I : RECEIVED CHAR WAS DATA BYTE
+        SUB     '0'             ;IF RX CHAR. < ASCII "0"
+        JP      C,VCERR         ;RX CHAR NOT VALID, GOTO VCERR
+        CP      10
+        CCF
+        JR      NC,VCK0_2
+        SUB     011H
+        JP      C,VCERR
+        CP      06H
+        JP      NC,VCERR
+        ADD     A,10
+;...............................
+VCK0_2:  LD      HL,(VCTPNT)     ;
+        LD      (HL),A
+        INC     HL
+        LD      (VCTPNT),HL
+;................................
+        LD      IX,VCOCNT       ;(VCOCNT) : COUNTER OF CHARS EXPECTED
+        DEC     (IX)            ;TO RECEIVE
+;..............................
+        RET     NZ              ;IF LAST CHAR RECEIVED THEN EXIT
+;..............................
+        LD      HL,VCTX
+        LD      (VCTPNT),HL
+;.............................
+        LD      A,(VCK)         ;IF STATUS D(1)=1
+        BIT     1,A             ;THEN GOTO VCK2
+        JR      NZ,VCK2         
+;.............................
+        CALL    VCTBIN
+        LD      (VCADH),A
+        CALL    VCTBIN
+        LD      (VCADL),A
+;..............................
+        LD      A,' '           ;SET SPACE TO SEPARATE ADDRESS FROM DATA
+        CALL    VCOB4           ;BY LOADING ASCII " " INTO RX BUFFER
+;.............................
+        LD      HL,(VCADL)              
+        LD      A,(HL)          ;NOTE : (VCADL) : POINTER TO MEMORY LOCATION
+                                ;WHICH IS GOING TO BE DISPLAIED
+;...............................
+        CALL    VCOB1           ;
+;................................
+VCK11:   LD      A,(VCK)
+        AND     10000000B
+        OR      00000001B       ;SET STATUS BIT THAT EXPECTED CHAR IS CONTROL
+        LD      (VCK),A
+        RET                     ;WITHOUT AFFECTING LOCATE MODE, EXIT CONSOL
+;................................
+VCK2:    CALL    VCTBIN          ;   
+        LD      HL,(VCADL)
+        LD      (HL),A
+        JR      VCK11
+;..............................
+VCK1:                            ;CASE II : RECEIVED CHAR = CONTROL BYTE
+        CP      ' '             ;IS RECEIVED CONTROL BYTE "SPACE"
+        JR      Z,VCK22         ;IF YES SET STATUS BYTE AND COUNTER
+                                ;OF DATA CHARS EXPECTED TO BE RECEIVED
+        CP      0AH             ;ELSE, IS RX CHAR "LF" ?
+        JR      Z,LINEFD        ;IF YES, DISPLAY NEXT LOCATION
+        CP      'U'             ;ELSE, IS RX CHAR "U" ?
+        JR      Z,MOVEUP        ;IF YES, DISPLAY PREVIOUS LOCATION
+        CP      'L'             ;ELSE, IS RX CHAR "L" ?
+        JR      Z,LOCKON        ;IF YES, DISPLAY SAME LOCATION REPETIVELY
+        JR      NZ,VCERR
+;..................................
+MOVEUP:  LD      HL,(VCOPNT)
+        DEC     L
+        LD      A,0AH
+        LD      (HL),A          ;REPLACES "U" WITH "LF" IN (VCOPNT)
+        INC     L
+        LD      (VCOPNT),HL
+;..................................
+        LD      HL,(VCADL)
+        DEC     HL              ;DECREASES ADDRESS OF LOCATION TO DISPLAY
+        JR      MOVE
+;..................................
+LOCKON:  LD      HL,(VCOPNT)
+        DEC     L
+        LD      A,0AH
+        LD      (HL),A
+        INC     L
+        LD      (VCOPNT),HL     ;REPLACES "L" WITH "LF" IN (VCOPNT)
+;.................................
+        LD      A,(VCK)
+        XOR     10000000B       ;SET/RESET LOCATE MODE
+        LD      (VCK),A
+;.................................
+        LD      HL,(VCADL)
+        JR      MOVE            ;LEAVES ADDRESS OF DISPLAYED LOCATION UNCHANGED 
+;.................................
+LINEFD:  LD      HL,(VCADL)
+        INC     HL                      ;INCREASES ADDRESS OF DISPLAYED LOCATION
+;..................................
+MOVE:    LD      (VCADL),HL      ;NOTE: CONTENT OF (VCADL) =
+        LD      IX,VCTX2        ;DATA WE ARE LOOKING FOR
+        CALL    VCPRIN          ;NOTE: (VCTX2) = ASCII FOR "CR"
+        LD      A,H             ;TRANSLATE MS BYTE OF ADDRESS INTO TWO
+                                ;ASCII CHARS AND
+        CALL    VCOB1           ;LOAD THEM INTO BUFFER FOR TX
+        LD      A,L
+        CALL    VCOB1           ;SIMILARLY FOR LS BYTE OF ADDRESS
+        LD      A,' '
+        CALL    VCOB4           ;LOAD ASCII FOR " " INTO BUFF FOR TX
+        LD      A,(HL)          ;TRANSLATE DATA BYTE INTO TWO
+        CALL    VCOB1           ;ASCII CHARS AND
+                                ;LOAD THEM INTO BUFFER FOR TX
+        JR      VCK11           ;SET STATUS AND EXIT CONSOL
+;...................................
+VCK22:   LD      A,02            ;SET IN STATUS (VCK)  THAT DATA IS EXPECTED
+        LD      (VCK),A         ;SET NO OF CHARS EXPECTED TO RECEIVE
+        LD      (VCOCNT),A
+        RET
+;..................................
+CHKLOC:  LD      A,(VCK)
+        BIT     7,A
+        RET     Z               ;IF LOCATE NOT SET EXIT CONSOL
+        LD      HL,(VCADL)      ;ELSE ,
+        JP      MOVE            ;REDISPLAY SAME LOCATION
+;..................................
+VCTX2:   DEFB    0DH             ;ASCII FOR "CR"
+        DEFB    04H             ;04H : TERMINATION CODE
+;...........................
+VCERR:   LD      IX,VCTX1        ;ROUTINE TO EXIT AFTER SETTING TO DISPLAY
+        CALL    VCPRIN          ;"LF"-"LF"-"CR"-"*" .
+        XOR     A
+        LD      (VCK),A         ;SET STATUS (VCK) = 00000000B
+        LD      A,04            ;D(0) = "0", DATA CHARS ARE EXPECTED
+        LD      (VCOCNT),A      ;SET COUNTER OF CHARS = 04
+        LD      HL,VCTX
+        LD      (VCTPNT),HL
+        RET
+;...............................
+;
+VCTX1:   DEFB    0AH             ;ASCII FOR "LF"
+        DEFB    0AH             ;ASCII FOR "LF"
+        DEFB    0DH             ;ASCII FOR "CR"
+        DEFB    '*'
+        DEFB    04H             ;TERMINATES TABLE
+;............................
+VCTBIN:  XOR A                   ;A=00000000B
+        RRD
+        INC     HL
+        RRD
+        OR      (HL)
+        INC     HL
+        RET
+;................................
+VCPRIN:  LD      A,(IX)          ;ROUTINE TO PUT CHARS ACCESED VIA
+                                ;IX TO BUFFER FOR TRANSMISSION
+        CP      04              ;TERMINATES WHEN ACESSED CHAR "04"
+        RET     Z
+        CALL    VCOB4
+        INC     IX
+        JR      VCPRIN
+;................................
+VCOB1:   LD      D,A             ;TRANSLATES A BYTE INTO TWO 
+                                ;ASCII BYTES AND PUTS THEM INTO
+                                ;BUFFER FOR TRANSMISSION
+        SRL     A
+        SRL     A
+        SRL     A
+        SRL     A
+        CALL    VCOB2
+        LD      A,D
+        AND     0FH
+VCOB2:   CP      0AH
+        JR      NC,VCOB3
+        ADD     A,'0'
+        JR      VCOB4
+VCOB3:   SUB     0AH
+        ADD     A,'A'
+;
+;
+VCOB4:   PUSH    HL              ;SUBROUTINE TO STORE RX CHARS
+        LD      HL,(VCOPNT)
+        LD      (HL),A
+        INC     L               ;UPDATE RX CHARS POINTER
+        LD      (VCOPNT),HL
+        POP     HL
+        RET
+;
+;TELOS
+
+
+

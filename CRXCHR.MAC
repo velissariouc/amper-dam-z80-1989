@@ -1,0 +1,750 @@
+
+
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;; T O  R E C E I V E  C H A R S  F R O M  L O C A L  ;;;;;;
+;;;;;;;;;;;;;;;;;;;;; G. CHRISTIDIS ;;;;;;;;; 6/10/88 ;;;;;;;;;;;;;;
+;
+;       ********************************************************
+;       * THE RECEPTION OF CHARS IS INITIATED (HEADER) BY SEL- *
+;       * ECTING THE PROPER MODE, THE RECEIVE MODE, IN THE     *
+;       * SEQUENCE THEY ARE SELECTED ARE THE FOLLOWING:        *
+;       *    1. RX_DLE : 'DLE'=FIRST CHARACTER IN HEADER       *
+;       *    2. RX_ADD : SOURCE ADDRESS, UP TO 8 RTUS/CHANNEL  *
+;       *    3. RX_CMD : COMMAND BYTE (ACK_BF, ACKDAT, ... )   *
+;       *    4. RX_CRC : HEADER'S CRC                          *
+;       *    5. RX_NOB : NO OF BYTES COMPOSING D.BODY          *
+;       *    6. RX_DAT : RECEIVE RTUS INFORMATION              *
+;       *    7. RX_CRD : DATA BODY'S CRC                       *
+;       *    8. RX_XXX : IGNORES THE RECEIVED CHARACTER        *
+;       * AFTER THE RECEPTION OF THE LAST CHAR IN THE RTU'S    *
+;       * HEADER THE DC MAY TRANSMIT ITS DATA BODY (LFC SET    *
+;       * POINTS), AFTER THE RECEPTION OF THE LAST CHAR FROM   *
+;       * AN RTU, OR WHEN AN ERROR IS DETECTED, THE RTU'S CYCLE*
+;       * IS TERMINATED AND THE NEXT CHANNEL WILL BE SELECTED. *
+;       ********************************************************
+;
+.Z80
+CSEG
+;
+	GLOBAL	CRXCHR,CRXBRD
+
+	GLOBAL	RX_DLE
+	GLOBAL	RX_XXX
+;
+	EXT	BINASC		;RE-ENTRANT RTN TO TRANSLATE BINARY (BC)
+	EXT	REFSTA		;TO BCD ASCII (HL) READY TO O/P
+	EXT	RTUSPD
+	EXT	Q_REAL,PRAGMA
+	EXT	Q_SETP,EPITHI
+	EXT	W_REA1,W1ASCI
+	EXT	W_REA2,W2ASCI
+	EXT	W_REA3,W3ASCI
+	EXT	W_REA4,W4ASCI
+	EXT	W_REA5,W5ASCI
+	EXT	W_REA6,W6ASCI
+	EXT	H_AN,ANANTH
+	EXT	H_KAT,KATANT
+	EXT	DILSTA,FLTSTA
+	EXT	ERBY1,ERBY2,ERBY3
+;............................... ............................
+NEWDAT	EQU	1		;BIT IN REFSTA
+ENDCHR  EQU     '*'
+STATUS  EQU     10H             ;RELATIVE TO RTUSPD
+TXFLAG  EQU     0               ;D(0)
+COMMOK  EQU     1               ;D(1)
+SYNFLG  EQU     2               ;D(2)
+TXEMTY  EQU     3               ;D(3)
+RXBFUL  EQU     4               ;D(4)
+NEWCYF  EQU     5               ;D(5)
+TXDLEF  EQU     6               ;D(6)
+RXDLEF  EQU     7               ;D(7)
+;
+STATU1  EQU     11H
+SPDLEN	EQU	128
+NOBCHR	EQU	17
+; Q_REAL
+; Q_SETP
+; W_REA1
+; W_REA2
+; W_REA3
+; W_REA4
+; W_REA5
+; W_REA6
+; H_AN  (LS)
+; H_AN  (MS)
+; H_KAT (LS)
+; H_KAT (MS)
+; DILSTA
+; FLTSTA
+; ERBY1
+; ERBY2
+; ERBY3
+;
+STPFLG  EQU     1               ; 1 : SET POINTS AVAILABLE TO BE SEND
+TOFLAG  EQU     2               ; 1 :RUN CHANNEL INITIALIZATION WITH PARITY
+NEWSTP  EQU     3               ; 1 : USE CRC-16
+ETYFLG  EQU     4
+;
+ACKFLG  EQU     2               ;ACKNOWLEDGE COMMAND FLAG
+DBFFLG  EQU     3               ;DATA BODY FOLLOWS FLAG
+;
+;DATADD  EQU     1CH             ;SIODAT, REL. TO RTUSPD
+TOCUNT  EQU     13H             ;TIME OUT COUNTER, REL. TO RTUSPD
+TCONST  EQU     30H             ;RTU TIME OUT CONSTANT
+TXCUNT  EQU     14H             ;TX CHARS COUNTER, REL. TO RTUSPD
+RXCUNT  EQU     15H             ;RX CHARS COUNTER, REL. TO RTUSPD
+TXPNTR  EQU     16H             ;NEXT CHAR. TO TRANSMIT, REL. TO RTUSPD
+RXPNTR  EQU     17H             ;NEXT CHAR. TO RECEIVE, REL. TO RTUSPD
+RXMOD1  EQU     18H             ;RECEIVE MODE HOLDING REGISTER'S POINTER, REL SP
+RXMOD2  EQU     19H
+RXCRCB  EQU     1AH
+TXCRCB  EQU     1EH
+;
+RRXBUF  EQU     20H             ;RRXBUF HEADER'S BEGINNING
+RTXBUF  EQU     50H             ;RTXBUF HEADER'S BEGINNING
+;
+DLE     EQU     '<'
+MAXPAC  EQU     26H             ;MAX. NO OF BYTES COMPOSING D.BODY
+;
+ACK_BF  EQU     01001100B       ; ='L'
+NAK_BF  EQU     01001000B       ;  ='H'
+;
+POLYNO  EQU     10010000B
+POLY1   EQU     08H
+POLY2   EQU     10H
+POLY3   EQU     80H
+PIOCDB  EQU     46H             ;FOR WATCHDOG
+;
+TX1CRC  EQU     6               ;TRANSMIT WITH CRC16
+;............................... ............................
+;
+CRXCHR:  NOP                     ;ROUTINE TO RECEIVE CHARS FROM LOCAL CPU
+;
+        LD      IY,RTUSPD
+RXAVLB:  LD      C,48H		;SIO PORT B DETICATED TO COMMUNICATION
+        INC     C               ; C : SIO CONTROL CHANNEL ADDRESS
+        IN      A,(C)
+        BIT     0,A             ;CHECK IF RX CHAR AVAILABLE
+        JR      Z,INCUNT
+;
+PARERR:                          ;CHECK PARITY
+        LD      A,00000001B     ;POINTER TO RR1
+        OUT     (C),A           
+        IN      A,(C)           ; A = 'RR1'
+        AND     01110000B       ;CHECK FOR ERRORS
+        JR      Z,RSTCNT        ; NO PARITY ERROR
+        LD      A,00110000B
+        OUT     (C),A           ; RESET ERROR BIT
+        DEC     C               ; C : SIO DATA PORT
+        IN      A,(C)
+        IN      A,(C)
+        IN      A,(C)
+        JP      ENDCYC
+;............................... ............................
+INCUNT:
+;
+        INC     (IY+TOCUNT)     ;IF ACTIVE : INCREMENT TOCUNT
+        LD      A,(IY+TOCUNT)
+GEORG1:  CP      TCONST          ;CHECK IF COUNTER TERMINATED
+        JR      Z,TIMOUT
+	JP	NXTCNL		;***NEW***
+TIMOUT:  RES	COMMOK,(IY+STATUS)
+        JP      ENDCYC
+;
+;............................... ............................
+RSTCNT:  LD      (IY+TOCUNT),0           ;RE-INITIALIZE T/O CUNT
+        RES     TOFLAG,(IY+STATU1)      ;RESET TOFLAG, 26-5-88
+;............................... ............................
+        LD	C,48H           ; C : SIO DATA PORT ADDRESS
+        LD      L,(IY+RXMOD1)
+        LD      H,(IY+RXMOD2)
+        JP      (HL)            ;GOTO SELECTED RECEIVE STATE
+;............................... ............................
+RX_DLE:                          ;RECEIVE DLE CHAR
+        IN      A,(C)           ;READ CHAR
+        CP      DLE             ;IS IT DLE?
+        JP      NZ,NXTCNL       ;IF NO, PROCEED TO NEXT CHANNEL
+WRTDLE:  LD      (IY+RRXBUF),A   ;WRITE RECEIVED CHAR INTO RRXBUF
+;
+        LD      B,0             ; B : PAST CRC VALUE
+        LD      (IY+RXCRCB),B   ;CLEAR CRC
+        LD      (IY+RXCRCB+1),B
+        CALL    CALCR8          ;CALCULATE CRC
+;
+        LD      HL,RX_ADD
+        LD      (IY+RXMOD1),L           ;SELECT ADDRESS MODE
+        LD      (IY+RXMOD2),H
+;
+        JP      RXAVLB          ;CHECK TO RX ANOTHER CHAR
+;............................... ............................
+RX_ADD: LD	C,48H           ;RECEIVE ADDRESS BYTE
+        IN      A,(C)           ;READ RECEIVED ADDRESS
+        CP      (IY+RTXBUF+1)   ;CHECK IF IT IS THE SAME AS THE RTU'S ADDRESS
+        JP      NZ,ENDCYC       ;IF DIFFERENT, TERMINATE RTU'S COMMUN. CYCLE
+        RES     ACKFLG,(IY+RTXBUF+2)    ;WE SET APRIORI 'NAK' AND
+                                        ;IF DATA OK IT WILL BE 
+                                        ;OVEWRITTEN BY 'ACK'
+WRTADD:  LD      (IY+RRXBUF+1),A ;WRITE RECEIVED CHAR INTO RRXBUF
+;
+        CALL    CALCR8          ;CALCULATE CRC
+;
+        LD      HL,RX_CMD
+        LD      (IY+RXMOD1),L           ;SELECT COMMAND MODE
+        LD      (IY+RXMOD2),H
+;
+        JP      RXAVLB          ;CHECK TO RX ANOTHER CHAR
+;............................... ............................
+RX_CMD:                          ;RECEIVE COMMAND BYTE
+        IN      B,(C)           ;READ RECEIVED COMMAND BYTE
+        LD      A,B
+;
+        CP      ACK_BF
+        JR      Z,WRTCMD        ;CHECK IF COMMAND BYTE IS A VALID ONE
+        CP      NAK_BF
+        JR      Z,WRTCMD
+        JP      ENDCYC          ;IF COMMAND NOT VALID, TERMINATE CYCLE
+;
+WRTCMD:  LD      A,B
+        LD      (IY+RRXBUF+2),A
+        CALL    CALCR8          ;CALCULATE CRC
+;
+        LD      HL,RX_CRC
+        LD      (IY+RXMOD1),L   ;SELECT HEADER'S CRC
+        LD      (IY+RXMOD2),H
+;
+        JP      RXAVLB          ;CHECK TO RX ANOTHER CHAR
+;............................... ............................
+RX_CRC:                          ;RECEIVE HEADER'S CRC
+        IN      A,(C)           ;READ RECEIVED CRC BYTE
+        LD      (IY+RRXBUF+3),A
+;
+        CALL    DLEFLT          ;CALL DLE FILTER
+        RES     RXDLEF,(IY+STATUS)      ;RESET DLE FLAG
+        CP      (IY+RXCRCB)
+        JR      Z,CORCRC        ;IF CORRECT CRC
+        JP      ENDCYC
+;
+CORCRC:                          ; CRC FOUND OK
+	SET	COMMOK,(IY+STATUS)
+PROCMD:                                  ;PROCESS COMMAND BYTE
+        LD      A,(IY+RRXBUF+2)         ; A : COMMAND BYTE
+        CP      ACK_BF
+        JR      NZ,PROCM1
+BF_ACK:  BIT     NEWSTP,(IY+STATU1)
+        JR      NZ,BF_NAK
+        SET     TXEMTY,(IY+STATUS)      ;SET RTXBUF EMPTY
+;
+        LD      HL,RX_NOB
+        LD      (IY+RXMOD1),L   ;SELECT RX_NOB
+        LD      (IY+RXMOD2),H
+        JP      RXAVLB          ;CHECK TO RX ANOTHER CHAR
+;
+PROCM1:	SET	TXEMTY,(IY+STATUS)
+	SET	NEWCYF,(IY+STATUS)
+	JP	ENDCYC
+BF_NAK:  LD      HL,RX_NOB
+        LD      (IY+RXMOD1),L   
+        LD      (IY+RXMOD2),H
+        BIT     DBFFLG,(IY+RTXBUF+2)
+        JP      Z,NXTCNL
+        JR      PREPTX          ;PREPATE TO TRANSMIT BODY
+;
+        LD      HL,RX_XXX
+        LD      (IY+RXMOD1),L           ;SELECT RX_XXX
+        LD      (IY+RXMOD2),H
+;
+PREPTX:                                  ;PREPARE TO TRANSMIT D. BODY
+        RES     NEWSTP,(IY+STATU1)
+        BIT     DBFFLG,(IY+RTXBUF+2)
+        JP      Z,ENDCYC
+        LD      (IY+TXPNTR),RTXBUF+4    ;SET TXPNTR TO BODY'S BEGINNING
+        LD      A,(IY+RTXBUF+4)         ; A : NO OF CHARS IN THE BODY
+        ADD     A,3                     ;TO INCLUDE 'ETX' AND 'CRC' BYTES
+        LD      (IY+TXCUNT),A           ; SET COUNTER OF CHARS TO TRANSMIT
+        LD      (IY+TXCRCB),0           ; CLEAR CRCBUF
+        LD      (IY+TXCRCB+1),0
+        RES     TXDLEF,(IY+STATUS)      ;RESET DLEFLAG
+        SET     TX1CRC,(IY+STATU1)
+        SET     TXFLAG,(IY+STATUS)      ;SET TRANSMIT FLAG
+        JP      NXTCNL
+;............................... ............................
+RX_NOB:                          ;RECEIVE NO OF BYTES IN D. BODY
+        IN      A,(C)           ;READ NO OF BYTES
+	CP	NOBCHR
+	JP	NZ,ENDCYC
+;
+WRTNOB:  LD      (IY+RRXBUF+4),A ;WRITE NOB INTO RRXBUF
+;
+        LD      (IY+RXCUNT),A   ;SET COUNTER OF CHARS TO RECEIVE
+;
+        LD      (IY+RXPNTR),RRXBUF+5    ;RXPNTR POINTS TO NEXT FREE LOCATION
+;
+        LD      B,0             ; B : PAST CRC VALUE
+        LD      (IY+RXCRCB),B   ;CLEAR CRC
+        LD      (IY+RXCRCB+1),B
+        CALL    CALCRC
+        LD      HL,RX_DAT
+        LD      (IY+RXMOD1),L   
+        LD      (IY+RXMOD2),H
+        JP      RXAVLB          ;CHECK TO RX ANOTHER CHAR
+;
+;............................... ............................
+RX_DAT:                          ;RECEIVR RTU'S ITEM INFORMATION
+        IN      A,(C)           ;READ CHAR
+;
+	CALL	DLEFLT
+	RES	RXDLEF,(IY+STATUS)	;RESET DLE FLAG
+;
+        LD      D,0
+        LD      E,(IY+RXPNTR)
+        PUSH    IY
+        POP     HL
+        ADD     HL,DE           ; HL : POINTER TO RRXBUF
+        LD      (HL),A          ;WRITE DATA INTO RRXBUF
+        CALL    CALCRC
+        INC     (IY+RXPNTR)     ;RXPNTR POINTS TO NEXT FREE LOCATION
+        DEC     (IY+RXCUNT)     ;DECREASE COUNTER OF CHARS TO RECEIVE
+        LD      A,(IY+RXCUNT)
+        CP      0
+        JP      NZ,NXTCNL       ;CHECK IF IT IS THE END OF D.BODY
+        LD      HL,RX_END
+        LD      (IY+RXMOD1),L           ;SELECT RX_CRD
+        LD      (IY+RXMOD2),H
+        JP      RXAVLB          ;CHECK TO RX ANOTHER CHAR
+;............................... ............................
+RX_END:                          ;RECEIVE D.BODY'S END CHAR.
+        IN      A,(C)
+        CP      ENDCHR
+        JP      NZ,ENDCYC
+;
+        LD      D,0
+        LD      E,(IY+RXPNTR)
+        PUSH    IY
+        POP     HL
+        ADD     HL,DE
+        LD      (HL),A          ;WRITE ENDCHR TO RRXBUF
+        CALL    CALCRC
+        INC     (IY+RXPNTR)     ;INCREMENT RECEIVE POINTER
+;
+        LD      HL,RX_CRD
+        LD      (IY+RXMOD1),L   
+        LD      (IY+RXMOD2),H
+        JP      RXAVLB          ;CHECK TO RX ANOTHER CHAR
+;............................... ............................
+RX_CRD:                          ;RECEIVE D.BODY'S CRC
+        IN      A,(C)           ;GET CRC CHAR.
+;
+        CALL    DLEFLT
+        RES     RXDLEF,(IY+STATUS)      ;RESET DLE FLAG
+;
+        JR      RXCR16  ;CHECK IF CRC16 IS USED
+;
+        CP      (IY+RXCRCB)     ;CHECK IF CRC IS RIGHT
+;
+        LD      D,0
+        LD      E,(IY+RXPNTR)
+        PUSH    IY
+        POP     HL
+        ADD     HL,DE
+        LD      (HL),A          ;WRITE CRC TO RRXBUF
+;
+        JR      Z,CORECT
+RXERRO:  JR	CHKFLG
+;
+CORECT:  SET     RXBFUL,(IY+STATUS)      ;SET RECEIVE BUFFER FULL
+;
+CHKFLG:
+        BIT     TXFLAG,(IY+STATUS)      ;CHECK IF TRANSMIT FLAG IS RESET
+        JP      Z,ENDCYC
+;
+        SET     NEWCYF,(IY+STATUS)
+        LD      (IY+TOCUNT),0FFH        ;INACTIVATE T/O COUNTER
+        LD      HL,RX_XXX
+        LD      (IY+RXMOD1),L   
+        LD      (IY+RXMOD2),H
+        JR      NXTCNL
+;............................... ............................
+RXCR16:  LD      D,0             ;PROCESS FIRST CRC16 CHAR
+        LD      E,(IY+RXPNTR)
+        PUSH    IY
+        POP     HL
+        ADD     HL,DE
+        LD      (HL),A          ;UPDATE RECEIVE BUFFER
+        CALL    CALC16
+        INC     (IY+RXPNTR)     ;INCREMENT RECEIVE POINTER
+;
+        LD      HL,RX_C16       ;GOTO TO RECEIVE 2ND CRC16 CHAR
+        LD      (IY+RXMOD1),L
+        LD      (IY+RXMOD2),H
+        JP      RXAVLB
+;............................... ............................
+RX_C16:  IN      A,(C)           ;RECEIVE 2ND CRC16 CHAR
+        CALL    DLEFLT
+        RES     RXDLEF,(IY+STATUS)
+        LD      D,0
+        LD      E,(IY+RXPNTR)
+        PUSH    IY
+        POP     HL
+        ADD     HL,DE
+        LD      (HL),A
+        CALL    CALC16
+        LD      A,(IY+RXCRCB)
+        LD      B,(IY+RXCRCB+1)
+        OR      B               ;CHECK IF CRC CORRECT
+        JR      Z,CORECT
+        JR      RXERRO
+;............................... ............................
+RX_XXX:
+        IN      A,(C)
+        LD      (IY+TOCUNT),0FFH        ;INACTIVATE TOCUNT
+        JP      NXTCNL
+;............................... ............................
+NXTCNL:         RET		;EXIT CRXCHR              
+;............................... ............................
+DLEFLT:                          ;SUBROUTINE TO ELIMINATE FIRST DLE IN
+                                ;EACH PAIR OF DLES RECEIVED
+;       A : RECEIVED CHAR FROM SIO
+        CP      DLE             ;IS RECEIVED CHAR DLE ?
+        JR      Z,YESDLE
+NOODLE:  BIT     RXDLEF,(IY+STATUS)      ;IF NO, EXAMINE DLE FLAG
+        RET     Z               ;IF RESET, CONTINUE
+        RES     RXDLEF,(IY+STATUS)      ;ELSE, RESET DLE FLAG AND -
+;       RES     ACKFLG,(IY+RTXBUF+2)    ;RESET ACKNOWLEDGE FLAG   
+        POP     HL
+        JR      ENDCYC          ; - TERMINATE RTU'S CYCLE
+;
+YESDLE:  BIT     RXDLEF,(IY+STATUS)      ;IF YES, EXAMINE DLE FLAG
+        RET     NZ              ;IF RESET, CONTINUE ...
+        SET     RXDLEF,(IY+STATUS)      ;ELSE, SET DLE FLAG AND-
+        POP     HL
+        JR      NXTCNL                  ;-PROCEED TO NEXT CHANNEL
+;............................... ............................
+ENDCYC:                                  ;TERMINATE CURRENT COMMUNIATION CYCLE
+                                        ;IN THE CHANNEL AND INITIATE A NEW ONE
+;
+        LD      HL,RX_XXX
+        LD      (IY+RXMOD1),L           ;SELECT RX_XXX MODE
+        LD      (IY+RXMOD2),H
+        BIT     TXFLAG,(IY+STATUS)
+        JR      Z,UPDATE
+        RES     TXFLAG,(IY+STATUS)      ;RESET TRANSMIT FLAG
+        BIT     TXDLEF,(IY+STATUS)      ;CHECK IF DLE WAS TRANSMITTED BEFORE?
+        JR      Z,UPDATE
+        RES     TXDLEF,(IY+STATUS)
+        LD      C,48H
+        INC     C                       ; C : SIO CONTROL PORT
+;
+        PUSH    HL
+        LD      HL,0FFH
+TXREDY:  LD      A,0FFH
+        OUT     (PIOCDB),A      ;ACTIVATE WATCHDOG
+        DEC     HL
+        LD      A,L
+        CP      H
+        JR      Z,EXLOOP                ; EXIT LOOP BY COUNT OUT
+        XOR     A                       ; POINTER TO RR0
+        OUT     (C),A
+        IN      A,(C)                   ;ENSURES THAT TRANSMITTER IS AVAILABLE
+        BIT     2,A
+        JR      Z,TXREDY
+EXLOOP:  POP     HL
+;
+        DEC     C                       ; C : SIO DATA PORT
+        LD      A,DLE
+        OUT     (C),A                   ;TRANSMIT 'DLE', IF THE LAST TRANSMITTED
+                                        ;CHAR. WAS SINGLE 'DLE'
+                                        ; A : NEW RTU NO ADOPTED
+;
+UPDATE: BIT     STPFLG,(IY+STATU1)
+        CALL    NZ,FILRTX               ;IF SET POINTS AVAILABLE: COPY
+        BIT     TXEMTY,(IY+STATUS)      ;CHECK IF D.BODY WILL BE TRANSMITTED
+        JR      NZ,RESDBF
+SETDBF:  SET     DBFFLG,(IY+RTXBUF+2)    ;SET D. BODY FOLLOWS
+        JR      LDPNTR                  ;FORM COMMAND CHAR
+RESDBF:  RES     DBFFLG,(IY+RTXBUF+2)    ;RESET D. BODY FOLLOWS FLAG
+;
+LDPNTR:  LD      (IY+TXPNTR),RTXBUF      ;INITIALIZE TRANSMIT POINTER
+        SET     TXDLEF,(IY+STATUS)
+;
+        LD      (IY+TXCUNT),4           ; 4 : NO OF CHARS IN HEADER
+        LD      (IY+TXCRCB),0           ;CLEAR CRC
+        LD      (IY+TXCRCB+1),0
+        LD      (IY+TOCUNT),0FFH        ;INACTIVATE T/O COUNTER
+        SET     TXFLAG,(IY+STATUS)
+        JP      NXTCNL
+;
+FILRTX:          ;COPIES FROM (SPDLEN-20) ---> (RTXBUF+4)
+        PUSH    IY
+        POP     DE
+        LD      HL,RTXBUF+4
+        ADD     HL,DE   
+        EX      DE,HL           ; DE : DESTINATION POINTER
+        LD      BC,SPDLEN-20
+        ADD     HL,BC           ; HL : SOURCE POINTER
+        LD      B,0
+        LD      C,(IY+SPDLEN-20)        ; BC : NO OF BYTES
+        INC     C               ; TO INCLUDE FIRST CHR
+        DI
+        LDIR
+        EI
+        LD      A,ENDCHR
+        LD      (DE),A
+        RES     STPFLG,(IY+STATU1)
+        SET     NEWSTP,(IY+STATU1)      ;TX SETPOINT EVEN IN CASE 
+                                        ;OF ACK
+        RES     TXEMTY,(IY+STATUS)
+        RET                     ; EXIT FILRTX
+;............................... ............................
+CALCRC:                          ;UPDATES CRC AFTER RECEIVING A NEW CHAR
+                                ; B : HOLDS CRC VALUE
+                                ; A : HOLDS NEWLY RECEIVED CHAR
+        JP      CALC16
+;
+CALCR8:  PUSH    BC
+        LD      B,8             ;8 SHIFTS
+        LD      C,A             ;C CONTAINS INPUT STREAM
+        LD      A,(IY+RXCRCB)   ;GET PREVIOUS REMAINDER
+X1:
+        SLA     C
+        RRA                     ;ONE DATA SHIFT
+        BIT     0,A
+        JR      Z,X2
+        XOR     POLYNO
+X2:
+        DJNZ    X1              ;DIVISION COMPLETE?
+        RES     0,A
+        LD      (IY+RXCRCB),A   ;NEW REMAINDER
+        POP     BC
+        RET                     ;EXIT CALCRC
+;............................... ............................
+;
+CALC16:                                  ; A :HOLDS NEWLY RECEIVED VALUE
+        PUSH    BC
+        PUSH    DE
+        LD      C,A                     ;MSBIT OF C IS 17TH BIT
+        LD      B,8                     ;8 INFO BITS TO PROCESS
+        LD      E,(IY+RXCRCB)
+        LD      D,(IY+RXCRCB+1)         ;GET LAST CRCBUF CONTAINS
+XX1:
+        BIT     7,D                     ;XOR IF 1
+        JR      Z,XX2
+        LD      A,POLY1
+        XOR     D
+        LD      D,A
+        LD      A,POLY2
+        XOR     E
+        LD      E,A
+        LD      A,POLY3
+        XOR     C
+        LD      C,A
+XX2:
+        RLC     C
+        RL      E
+        RL      D
+        DJNZ    XX1
+        LD      (IY+RXCRCB),E
+        LD      (IY+RXCRCB+1),D
+        POP     DE
+        POP     BC
+        RET                             ;EXIT CRC CALCULATION
+;............................... ............................
+CRXBRD:		;THIS ROUTINE IS ACTIVATED WHEN THE RXBUFF 
+		;IS FULL, AND CHECKS NEW-OLD PARAMETERS AND
+		;SETS NEWDAT BIT IN REFSTA, UPDATES OLD AND 
+		;UPDATES ASCII BUFFER BIT BY MEANS OF BINASC RTN
+;
+	NOP
+;	
+	LD	IY,RTUSPD
+	BIT	RXBFUL,(IY+STATUS)
+	RET	Z		;EXIT CRXBRD IF NOT FULLY
+;
+CHECK1:	LD	A,(Q_REAL)
+	CP	(IY+RRXBUF+4+1)
+	JR	Z,CHECK2
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+4+1)
+	LD	(Q_REAL),A
+	LD	B,0
+	LD	C,A
+	LD	HL,PRAGMA
+	CALL	BINASC	
+;
+CHECK2:	LD	A,(Q_SETP)
+	CP	(IY+RRXBUF+4+2)
+	JR	Z,CHECK3
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+4+2)
+	LD	(Q_SETP),A
+	LD	B,0
+	LD	C,A
+	LD	HL,EPITHI
+	CALL	BINASC
+;
+CHECK3:	LD	A,(W_REA1)
+	CP	(IY+RRXBUF+4+3)
+	JR	Z,CHECK4	
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+4+3)
+	LD	(W_REA1),A
+	LD	B,0
+	LD	C,A
+	LD	HL,W1ASCI
+	CALL	BINASC	
+;	
+CHECK4:	LD	A,(W_REA2)
+	CP	(IY+RRXBUF+4+4)
+	JR	Z,CHECK5
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+4+4)
+	LD	(W_REA2),A
+	LD	B,0
+	LD	C,0
+	LD	HL,W2ASCI
+	CALL	BINASC
+;
+CHECK5:	LD	A,(W_REA3)
+	CP	(IY+RRXBUF+4+5)
+	JR	Z,CHECK6
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+4+5)
+	LD	(W_REA3),A
+	LD	B,0
+	LD	C,0
+	LD	HL,W3ASCI
+	CALL	BINASC
+;
+CHECK6:	LD	A,(W_REA4)
+	CP	(IY+RRXBUF+4+6)
+	JR	Z,CHECK7
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+4+6)
+	LD	(W_REA4),A
+	LD	B,0
+	LD	C,A
+	LD	HL,W4ASCI
+	CALL	BINASC
+;
+CHECK7:	LD	A,(W_REA5)
+	CP	(IY+RRXBUF+4+7)
+	JR	Z,CHECK8
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+4+7)
+	LD	(W_REA5),A
+	LD	B,0
+	LD	C,A
+	LD	HL,W5ASCI
+	CALL	BINASC
+;
+CHECK8:	LD	A,(W_REA6)
+	CP	(IY+RRXBUF+4+8)
+	JR	Z,CHECK9
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+4+8)
+	LD	(W_REA6),A
+	LD	B,0
+	LD	C,A
+	LD	HL,W6ASCI
+	CALL	BINASC
+;
+CHECK9:	LD	HL,(H_AN)
+	LD	A,L
+	CP	(IY+RRXBUF+4+9)
+	JR	NZ,DIFANA
+CHEC10:	LD	A,H
+	CP	(IY+RRXBUF+4+10)
+	JR	Z,CHEC11
+;
+DIFANA:	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	L,(IY+RRXBUF+4+9)
+	LD	H,(IY+RRXBUF+4+10)
+	LD	(H_AN),HL
+	PUSH	HL
+	POP	BC
+	LD	HL,ANANTH
+	CALL	BINASC
+;
+CHEC11:	LD	HL,(H_KAT)
+	LD	A,L
+	CP	(IY+RRXBUF+11)
+	JR	NZ,DIFKAT
+CHEC12:	LD	A,H
+	CP	(IY+RRXBUF+12)
+	JR	Z,CHEC13
+DIFKAT:	LD	HL,(REFSTA)
+	SET	NEWDAT,(HL)
+	LD	L,(IY+RRXBUF+4+11)
+	LD	H,(IY+RRXBUF+4+12)
+	LD	(H_KAT),HL
+	PUSH	HL
+	POP	BC
+	LD	HL,KATANT
+	CALL	BINASC
+;
+CHEC13:	LD	A,(DILSTA)
+	CP	(IY+RRXBUF+13)
+	JR	Z,CHEC14
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+13)
+	LD	(DILSTA),A
+;
+CHEC14:	LD	A,(FLTSTA)
+	CP	(IY+RRXBUF+14)
+	JR	Z,CHEC15
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+14)
+	LD	(FLTSTA),A
+;
+CHEC15:	LD	A,(ERBY1)
+	CP	(IY+RRXBUF+15)
+	JR 	Z,CHEC16
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+4+15)
+	LD	(ERBY1),A
+;
+CHEC16:	LD	A,(ERBY2)
+	CP	(IY+RRXBUF+16)
+	JR	Z,CHEC17
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+4+16)
+	LD	(ERBY2),A
+;
+CHEC17:	LD	A,(ERBY3)
+	CP	(IY+RRXBUF+17)
+	JR	Z,EXITRD
+;
+	LD	HL,REFSTA
+	SET	NEWDAT,(HL)
+	LD	A,(IY+RRXBUF+4+17)
+	LD	(ERBY3),A
+;
+EXITRD:	RES	RXBFUL,(IY+STATUS)	;NOW RX BUFFER IS EMPTY
+	RET				;EXIT CRXBRD
+;......................................................................

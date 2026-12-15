@@ -1,0 +1,823 @@
+
+
+;****************************************************************************
+;
+; S C R E E N . M A C
+;
+; screen handling routines
+;
+;****************************************************************************
+.Z80
+	INCLUDE B:M-SCRN.MAC
+ GLOBAL	INDATA,H_LINE,V_LINE,IN_KEY,WR_MES,BINBCD,BINASC,MP16,DIV32,_BRIGH
+ GLOBAL	HV_POS,REVON,SAVE_C,REST_C,_FRAME,WR_DEC,DIV32,ASCBIN,BTOASC,_NORMA
+ GLOBAL REVOFF,BLION,BLIOFF,GRAFON,GRAOFF,GRAINI,CL_SCR,OUTPUT,STRIN_,_CHECK
+ GLOBAL ASCBCD,PR_MES,PROUT,WRPOIN,WR_TIM,INDATN,INDATT
+ EXT    AUXAUX,B_C_D,BINARY,ASCII,VARIAB,BUFFER,ASCII,CR,ESC,SIODB
+ EXT    SIODA,SIOCA,SIOCB,AUXMEM,SSIOCB,SSIODB
+;............................................................................
+_CHECK:	LD	A,(BUFFER)
+	CP	0		;check if Esc was pressed
+	JR	Z,SETESC
+	LD	A,(IX+2)
+	CP	'6'
+	JR	C,CHECK2
+	LD	A,1
+	RET
+CHECK2:	LD	A,(IX+0)
+	CP	'2'
+	JR	Z,CHECK3
+	JR	C,CHECK4
+	LD	A,1
+	RET
+CHECK3:	LD	A,(IX+1)
+	CP	'4'
+	JR	C,CHECK4
+	LD	A,1
+	RET
+CHECK4:	LD	A,0
+	RET
+SETESC:	LD	A,ESC
+	RET
+;........................................................................
+
+OUTPUT:	PUSH	AF	;OUTPUTS CONTENTS OF A TO SCREEN
+OUT:	LD	A,10H
+	OUT	(SIOCB),A
+	IN	A,(SIOCB)
+	BIT	2,A		;IS TRANSMIT BUFFER EMPTY ?
+	JR	Z,OUT
+	POP	AF
+	OUT	(SIODB),A
+	RET
+
+
+PROUT:	PUSH	AF	;OUTPUTS CONTENTS OF A TO SCREEN
+POUT:	LD	A,10H
+	OUT	(SSIOCB),A
+	IN	A,(SSIOCB)
+	BIT	2,A		;IS TRANSMIT BUFFER EMPTY ?
+	JR	Z,POUT
+	POP	AF
+	OUT	(SSIODB),A
+	RET
+
+
+
+;......................................................................
+STRIN_: LD      (HL),A	;USED IN MACRO STRING
+        INC     HL
+        DJNZ    STRIN_
+        LD      (HL),'#'
+        RET
+
+;.......BTOASC...............................................................
+; BC contains binary
+; HL points to most significant  ASCII
+; BINARY -> BCD -> ASCII TO BE USED BY COMMUNICATIONS , SIMILAR TO BINASC
+
+BTOASC:	PUSH	IY
+	PUSH	HL
+	PUSH	BC
+	POP	DE
+	LD	HL,AUXMEM
+	CALL	BI2ASC
+	LD	B,0
+	POP	DE
+	CALL	JUSTIF
+	DEC	DE
+	LD	HL,AUXMEM+5
+	LD	A,0
+	CP	B
+	JR	Z,BAEXIT
+
+REPEA1:	LD	A,(HL)
+	LD	(DE),A
+	DEC	HL
+	DEC	DE
+	DJNZ	REPEA1
+BAEXIT:	POP	IY
+	RET
+
+BI2ASC:	LD	(HL),0	;
+	INC	HL	;
+	LD	(HL),0	;
+	INC	HL	;IY  UNAFFECTED
+	LD	(HL),0	;NO OUTPUT PARAMETERS
+	LD	B,16
+LOP1:	XOR	A
+	RL	E
+	RL	D
+	LD	C,3
+LOP2:	LD	A,(HL)
+	ADC	A,(HL)
+	DAA
+	LD	(HL),A
+	DEC	HL
+	DEC	C
+	JR	NZ,LOP2
+	INC	HL
+	INC	HL
+	INC	HL
+	DEC	B
+	JR	NZ,LOP1
+	CALL	BCDOUT
+	RET
+;===========================================================
+BCDOUT:	LD	C,(HL)		;MS DIGITS
+	DEC	HL
+	LD	E,(HL)
+	DEC	HL
+	LD	D,(HL)
+	LD	B,D
+	CALL	LOP3
+	LD	B,E
+	CALL	LOP3
+	LD	B,C
+	CALL	LOP3
+	RET
+LOP3:	LD	A,B
+	AND	0F0H
+	RRC	A
+	RRC	A
+	RRC	A
+	RRC	A
+	OR	30H
+	LD	(HL),A
+	INC	HL
+	LD	A,B
+	AND	0FH
+	OR	30H
+	LD	(HL),A
+	INC	HL
+	RET
+
+;......................................................................
+;  turn HL to binary coded decimal 
+;  result in B_C_D
+;  USED IN BINASC
+
+BINBCD:	PUSH	AF
+	PUSH	BC
+	PUSH	DE
+	LD	DE,0
+	LD	B,10H
+	LD	IX,B_C_D
+AGAIN:	ADC	HL,HL		;SHIFT LEFT ONE BIT WITH CARRY
+	LD	A,E
+	ADC	A,A
+	DAA
+	LD	E,A
+	LD	A,D
+	ADC	A,A
+	DAA
+	LD	D,A
+	DJNZ	AGAIN
+	ADC	HL,HL
+	LD	C,L
+	LD	B,04H
+SHIFT:	SLA	E
+	RL	D
+	RL	C
+	DJNZ	SHIFT		;SHIFT LEFT PUTTING '0000'
+FORMAT:	LD	HL,AUXAUX	;AUXILLIARY REGISTER
+	LD	A,03H
+	LD	(HL),E
+	RRD
+	LD	E,(HL)
+	LD	A,30H
+	LD	(HL),C
+	RRD
+	LD	C,(HL)
+;
+;	START OF PROGRAM TO OUTPUT
+;
+	PUSH	AF
+	LD	A,30H
+	ADD	A,C
+	AND	00001111B
+	LD	(IX+5),A
+	POP	AF
+	AND	00001111B
+	LD	(IX+4),A
+	LD	HL,AUXAUX
+	LD	A,33H
+	LD	(HL),D
+	RRD
+	PUSH	AF
+	LD	A,(HL)
+	AND	00001111B
+	LD	(IX+3),A
+	POP	AF
+	AND	00001111B
+	LD	(IX+2),A
+	LD	A,E
+	AND	00001111B
+	LD	(IX+1),A
+	POP	DE
+	POP	BC
+	POP	AF
+	RET				;EXIT BINBCD
+;........................................................................
+;
+; Horizontal Vertical cursor POSision
+;
+; INPUT : E LINE
+;         B COLUMN
+; USED BY MACRO GOTOXY
+
+HV_POS:	PUSH	AF
+	PUSH	HL
+	PUSH	BC
+	PUSH	DE
+	LD	A,1BH
+	CALL OUTPUT
+	LD	A,'['
+	CALL OUTPUT
+	POP	DE
+	LD	D,0
+	PUSH	DE
+	POP	HL
+	CALL	BINBCD
+	LD	A,(B_C_D+2)
+	LD	E,'0'
+	ADD	A,E
+	CALL	OUTPUT
+	LD	A,(B_C_D+1)
+	LD	E,'0'
+	ADD	A,E
+	CALL	OUTPUT
+	LD	A,';'
+	CALL	OUTPUT
+	LD	D,0
+	POP	BC
+	LD	E,B
+	PUSH	DE
+	POP	HL
+	CALL	BINBCD
+	LD	A,(B_C_D+2)
+	LD	E,'0'
+	ADD	A,E
+	CALL	OUTPUT
+	LD	A,(B_C_D+1)
+	LD	E,'0'
+	ADD	A,E
+	CALL	OUTPUT
+	LD	A,'f'
+	CALL OUTPUT
+	POP	HL
+	POP	AF
+	RET
+;............................................................................
+;
+; WRite a MESsage to screen
+;
+; Input: HL points to message
+;	 message must be terminated with '#'
+; USED BY MACRO WRITE , WRITEV
+
+WR_MES:	PUSH	AF
+WRNEXT:	LD	A,(HL)
+	CP	'#'
+	JR	Z,WREXIT
+	CALL	OUTPUT
+	INC	HL
+	JR	WRNEXT
+WREXIT:	POP	AF
+	RET
+;...........................................................................
+
+
+
+
+PR_MES:	PUSH	AF
+PRNEXT:	LD	A,(HL)
+	CP	'#'
+	JR	Z,PREXIT
+	CALL	PROUT
+	INC	HL
+	JR	PRNEXT
+PREXIT:	POP	AF
+	RET
+;...........................................................................
+WRPOIN:	LD	A,B
+	CP	':'
+	JR	NZ,DECIML
+	CALL	WR_TIM
+	RET
+DECIML:	CALL	WR_DEC
+	RET
+
+WR_TIM:	PUSH	AF
+	LD	A,(HL)
+	CALL	OUTPUT
+	INC	HL
+	LD	A,(HL)
+	CALL	OUTPUT
+	INC	HL
+	LD	A,':'
+	CALL	OUTPUT
+	LD	A,(HL)
+	CALL	OUTPUT
+	INC	HL
+	LD	A,(HL)
+	CALL	OUTPUT
+	POP	AF
+	RET
+
+;............................................
+; USED BY WRITEV  TO INSERT ',' 
+WR_DEC:	PUSH	AF
+NXWRDE:	LD	A,(HL)
+	CALL	OUTPUT
+	INC	HL
+	DJNZ	NXWRDE
+	WRITE	','
+	CALL	WR_MES
+	POP	AF
+	RET
+;............................................................................
+; ESCAPE SEQUENCES
+
+SAVE_C:	DEFB	1BH
+	DEFM	'7#'
+REST_C:	DEFB	1BH
+	DEFM	'8#'
+REVOFF:	DEFB	1BH
+	DEFM 	'[27m#'
+REVON:	DEFB	1BH
+	DEFM 	'[7m#'
+_BRIGH: DEFB	1BH
+	DEFM	'[1m#'
+_NORMA:	DEFB	1BH
+	DEFM	'[22m#'
+BLIOFF:	DEFB	1BH
+	DEFM 	'[25m#'
+BLION:	DEFB	1BH
+	DEFM 	'[5m#'
+CL_SCR:	DEFB	1BH
+	DEFM 	'[2J#'
+GRAINI:	DEFB	1BH
+	DEFM	')0#'
+GRAFON:	DEFB	1BH
+	DEFB	0EH
+	DEFM	'#'
+GRAOFF:	DEFB	1BH
+	DEFB	0FH
+	DEFM	'#'
+;............................................................................
+
+IN_KEY:	IN	A,(SIOCB)
+	BIT	0,A
+	JR	NZ,AVAILA
+	LD	A,0
+	RET
+AVAILA:
+	IN	A,(SIODB)
+	LD	C,A
+   	LD	B,5
+LOOP1:	PUSH	BC	;ENOUGH DELAY FOR CHECKING FOR A SECOND CHAR	
+	LD	B,0FFH	;IN CASE OF A CURSOR KEY
+LOOP2:	NOP
+	NOP
+	NOP
+	DJNZ	LOOP2
+	POP	BC
+	DJNZ	LOOP1
+	IN	A,(SIOCB)
+	BIT	0,A
+	JR	Z,EXIT2
+	LD	A,1		;cursor key is pressed
+	RET
+EXIT2:	LD	A,C
+	RET
+;............................................................................
+;
+; INPUT a character from SIO channel B (wait until you get one!)
+; if character does not obey restrictions then 0 is returned.
+; USED BY READN
+
+INPUT:	IN	A,(SIOCB)
+	BIT	0,A
+	JR	Z,INPUT
+	IN	A,(SIODB)
+	CALL	TESTDG
+	RET
+;............................................................................
+;
+; test if digit in [D..E-1] , CR & ESC are accepted
+
+TESTDG:	CP      CR
+        RET     Z  
+	CP	8
+	RET	Z
+	CP	7FH
+	RET	Z
+        CP      ESC
+        RET     Z
+	CP	D
+	JR	C,REJECT
+	CP	E
+	RET	C
+REJECT:	LD	A,0
+	RET
+
+;........................................................................
+
+CHKRST:	LD	A,10H
+	OUT	(SIOCB),A
+	IN	A,(SIOCB)
+	BIT	0,A
+	RET	Z
+	IN	A,(SIODB)
+	RET
+
+;............................................................................
+;
+;	B CONTAINS EXPECTED NUMBER OF CHARACTERS
+;       INPUTS TO BUFFER(20) A STRING OF CHARACTERS
+;       CHECKS if backspace key pressed
+;       when CR is pressed rest of characters are filled with spaces
+;
+; registers affected : HL,BC,AF
+; USED BY READ,READN
+
+INDATA:	LD	HL,BUFFER
+	LD	C,B             ;outputs payles _____
+	CALL	PAYLA
+	LD	B,C
+	CALL	BCKSP
+
+	LD	B,C
+NX_KEY:	CALL	INPUT
+	CP	0
+	JR	Z,NX_KEY
+	CP	ESC
+	JR	Z,ESCKEY
+	CP	CR
+	JR	Z,CRKEY
+	CP	7FH
+	JR	Z,CALBKS
+	CP	08H	        ;backspase pressed ?
+        JR      NZ,NO_BSP
+CALBKS:	CALL	BKSPAC
+        JR      NX_KEY
+NO_BSP:	LD	(HL),A
+        INC     HL
+        CALL    OUTPUT
+        DJNZ    NX_KEY
+KEYLOP:	PUSH	BC
+	GETKEY
+	POP	BC
+	CP	CR
+	RET	Z
+	CP	ESC
+	JR	Z,ESCKEY
+	CP	8
+	JR	Z,CALBKS
+	CP	7FH
+	JR	NZ,KEYLOP
+	JR	CALBKS
+        RET
+
+ESCKEY:	XOR	A
+	LD	A,C
+	SBC	A,B
+	JR	Z,EXIT1
+	LD	B,A
+	CALL	BCKSP
+	LD	B,C
+	CALL	BLANKO
+EXIT1:	LD	A,ESC
+	RET
+
+CRKEY:	LD	A,' '
+	LD	(HL),A
+	INC	HL
+	CALL	OUTPUT
+	DJNZ	CRKEY
+	RET
+
+PAYLA:	LD	A,'_'
+	CALL	OUTPUT
+	DJNZ	PAYLA
+	RET
+
+BLANKO:	LD	A,' '
+	CALL	OUTPUT
+	DJNZ	BLANKO
+	RET
+
+BCKSP:	LD	A,ESC
+	CALL	OUTPUT
+	LD	A,'['
+	CALL	OUTPUT
+	LD	A,44H
+	CALL	OUTPUT
+	DJNZ	BCKSP
+	RET
+
+BKSPAC:	LD	A,C
+	CP	B
+	RET	Z	;IF START OF STRING THEN RETURN (NO BACKSPACE)
+
+	DEC	HL
+	INC	B
+	LD	A,8
+	CALL	OUTPUT
+	LD	A,'_'
+	CALL	OUTPUT
+	LD	A,8
+	CALL	OUTPUT
+	RET
+;...........................................................
+INDATN:	LD	HL,BUFFER
+	LD	C,B             ;outputs payles _____
+	CALL	PAYLA
+	LD	B,C
+	CALL	BCKSP
+
+	LD	B,C
+NXTKEY:	CALL	INPUT
+	CP	0
+	JR	Z,NXTKEY
+	CP	ESC
+	JR	NZ,NOESC
+	CALL	ESCKEY
+	RET
+NOESC:	CP	CR
+	JR	Z,NXTKEY
+NOCR:	CP	7FH
+	JR	Z,CALBKN
+	CP	08H	        ;backspase pressed ?
+        JR      NZ,NO_BSN
+CALBKN:	CALL	BKSPAC
+        JR      NXTKEY
+NO_BSN:	LD	(HL),A
+        INC     HL
+        CALL    OUTPUT
+        DJNZ    NXTKEY
+        RET
+;...........................................................................
+INDATT:	LD	HL,BUFFER
+	LD	C,4             ;outputs payles _____
+
+	LD	B,C
+NXTKEY_:LD	A,B
+	CP	2
+	JR	NZ,SKIPWR
+	LD	A,(ASCII)
+	CALL	OUTPUT
+SKIPWR:	
+	CALL	INPUT
+	CP	0
+	JR	Z,NXTKEY_
+	CP	ESC
+	JR	NZ,NOESC_
+	CALL	ESCKEY
+	RET
+NOESC_:	CP	CR
+	JR	Z,NXTKEY_
+NOCR_:	CP	7FH
+	JR	Z,CALBKN_
+	CP	08H	        ;backspace pressed ?
+        JR      NZ,NO_BSN_
+CALBKN_:
+	LD	A,1
+	CP	B
+	JR	NZ,CHK2
+	CALL	BKSPAC
+	INC	HL
+	DEC	B
+	JP	SKIPBK
+CHK2:	LD	A,2
+	CP	B
+	JR	NZ,SKIPBK
+	LD	A,8
+	CALL	OUTPUT
+	
+SKIPBK:	CALL	BKSPAC
+        JR      NXTKEY_
+NO_BSN_:
+	LD	(HL),A
+        INC     HL
+        CALL    OUTPUT
+        DJNZ    NXTKEY_
+        RET
+;............................................................................
+; WRITE HORIZONTAL LINE. USED BY MACRO FRAME
+
+H_LINE:	PUSH	BC
+H_LIN1:	WRITE	'q'
+	DJNZ	H_LIN1
+	POP	BC
+        RET
+;............................................................................
+; VERTICAL LINE, (FRAME)
+V_LINE:	PUSH	BC
+        PUSH    DE
+V_LIN1:	GOTOXY	E,D
+	WRITE	'x'
+	INC	E
+	DJNZ	V_LIN1
+	POP	DE
+        POP     BC
+        RET
+;..............................................................................; USED BY FRAME
+_FRAME:	GOTOXY	E,D
+	WRITE	'l'
+	OR	A
+	LD	A,L
+	SBC	A,D
+	DEC	A
+	LD	B,A
+        CALL    H_LINE
+        WRITE   'k'
+	
+	GOTOXY	H,D
+	WRITE	'm'
+ 	LD	B,A
+        CALL    H_LINE
+	WRITE	'j'
+
+
+	LD	A,H
+	OR	A
+	SBC	A,E
+	DEC	A
+	LD	B,A
+	PUSH	DE
+
+	INC	E
+        CALL    V_LINE
+	POP	DE
+
+	INC	E
+	LD	B,A
+        LD      D,L
+        CALL    V_LINE
+	RET
+
+;.............................................................................
+; ASCII -> BINARY
+; HL points to ASCII ( ends with '#' or CR or consists of 5 digits maximum)
+; result in BC
+
+ASCBIN:	PUSH	AF
+	PUSH	DE
+	PUSH	IX
+	LD	BC,0	
+	LD	D,5
+
+ASCIN:	DEC	D
+	BIT	7,D
+	JR	NZ,ASCEND	;NUMBER OF INPUT DIGITS
+
+	LD	A,(HL)
+	INC	HL
+	CP	'#'		;CHECK IF END OF INPUT
+	JR	Z,ASCEND
+	CP	CR
+	JR	Z,ASCEND
+	CP	' '
+	JR	Z,ASCEND
+
+	AND	0FH		;ASCII -> BCD
+
+	LD	IX,0		;
+	ADD	IX,BC		;
+	ADD	IX,BC		;
+	ADD	IX,IX		;
+	ADD	IX,IX		;	BC = BC x 10
+	ADD	IX,BC		;
+	ADD	IX,BC		;
+	PUSH	IX		;
+	POP	BC		;
+
+	ADC	A,C		;
+	LD	C,A		;
+	JR	NC,ASCIN	;	BC = BC + A
+	INC	B		;
+	JR	ASCIN		;
+
+ASCEND:	POP	IX
+	POP	DE
+	POP	AF
+	RET
+;=============================================================================
+;	AC X DE = HLAC
+
+MP16:	LD	HL,0
+	LD	B,16
+	RRA
+	RR	C
+MP161:	JR	NC,MP162
+	ADD	HL,DE
+MP162:	RR	H
+	RR	L
+	RRA
+	RR	C
+	DJNZ	MP161
+	RET	
+;------------------------------------------------------------------------------
+BIN2:	LD	A,(HL)
+	AND	0FH
+	SLA	A
+	SLA	A
+	SLA	A
+	SLA	A
+	LD	B,A
+	INC	HL
+	LD	A,(HL)
+	AND	0FH
+	OR	B
+	RET
+;.............................................................................
+; 
+;  BINARY contains a binary word
+;  VARIAB contains a pointer to the variable where ascii result will be stored
+
+BINASC:	LD	HL,(BINARY)
+	CALL	BINBCD
+	CALL	BCDASC
+	LD	B,0
+	LD	DE,(VARIAB)
+	CALL	JUSTIF
+	DEC	DE
+	LD	HL,ASCII+1
+	LD	A,0
+	CP	B
+	RET	Z
+
+REPEAT:	LD	A,(HL)
+	LD	(DE),A
+	INC	HL
+	DEC	DE
+	DJNZ	REPEAT
+	RET
+
+JUSTIF:	LD	A,(DE)	;on return DE points to '#' and  B
+			;contains number of characters.
+	CP	'#'	
+	RET	Z
+	INC	B
+	INC	DE
+	JR	JUSTIF
+
+BCDASC:	LD	B,6
+	LD	HL,B_C_D
+	LD	DE,ASCII
+BCDAS1:	LD	A,(HL)
+	ADD	A,'0'
+	LD	(DE),A
+	INC	DE
+	INC	HL
+	DJNZ	BCDAS1
+	RET
+;.............................................................................
+;
+;	SUBROUTINE : D I V 3 2
+;
+;	HLAC / DE = AC
+;	 32  / 16 = 16 bits	(32 bits generally)
+;
+DIV32:	AND	A
+	LD	B,16
+	JP	SDV3
+SDV1:	CCF
+	SBC	HL,DE
+SDV2:	SCF
+	DEC	B
+	JR	Z,SDV5
+SDV3:	RL	C
+	RL	A
+	RL	L
+	RL	H
+	JR	C,SDV1
+	SBC	HL,DE
+	JR	NC,SDV2
+	ADD	HL,DE
+	AND	A
+	DJNZ	SDV3
+SDV5:	RL	C
+	RLA
+	RET
+;...........................................................................
+ASCBCD:	LD	A,(HL)
+	INC	HL
+	AND	0FH
+	SLA	A
+	SLA	A
+	SLA	A
+	SLA	A
+	LD	C,A
+	LD	A,(HL)
+	AND	0FH
+	ADD	A,C
+	RET
+;......................................................................
+
+        END
+
+
+

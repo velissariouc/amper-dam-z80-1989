@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<title>Κεντρικός Υπολογιστής θυροφραγμάτων — εξομοιωτής (AMPER 1989)</title>
+<style>
+  :root {
+    --bg: #1b1d1f; --panel: #26292c; --edge: #3a3e42; --text: #d7d4cc; --muted: #8d8a82;
+    --phos: #7dff9a; --phos-dim: #2f6b3c; --amber: #ffb347; --red: #ff5f56; --blue: #6fb6ff; --water: #2f78b8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+  header { padding: 10px 18px; border-bottom: 1px solid var(--edge); display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(720px, 1fr) 440px; gap: 14px; padding: 14px; }
+  @media (max-width: 1250px) { main { grid-template-columns: 1fr; } }
+  .box { background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 10px 12px; }
+  .box h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+
+  /* ---- τερματικό ---- */
+  .crt { background: #050806; border-radius: 14px; padding: 18px 20px; border: 10px solid #2c2e2b;
+         box-shadow: inset 0 0 40px rgba(0,0,0,.9), 0 0 0 1px #000; outline: none; position: relative; }
+  .crt:focus { border-color: #3d4a3d; }
+  #dam { max-height: 230px; }
+  #screen { margin: 0; font: 15px/1.0 "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; color: var(--phos);
+            text-shadow: 0 0 4px rgba(125,255,154,.55); white-space: pre; letter-spacing: .02em; }
+  #screen .b { font-weight: bold; color: #c9ffd5; }
+  #screen .r { background: var(--phos); color: #031006; text-shadow: none; }
+  #screen .u { text-decoration: underline; }
+  #screen .h { color: transparent !important; text-shadow: none; }
+  #screen .c { box-shadow: inset 0 -3px 0 var(--phos); }
+  .crt.amber #screen .c { box-shadow: inset 0 -3px 0 var(--amber); }
+  .crt .focus-hint { position: absolute; right: 16px; bottom: 6px; font-size: 11px; color: var(--phos-dim); }
+  .crt.amber #screen { color: var(--amber); text-shadow: 0 0 4px rgba(255,179,71,.5); }
+  .crt.amber #screen .r { background: var(--amber); color: #120a00; }
+
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button, select { background: #34383c; color: var(--text); border: 1px solid #4a4f54; border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #3f4448; }
+  button.on { background: #2e5a3a; border-color: #4f8f60; }
+  button.warn { background: #5a2e2e; border-color: #8f4f4f; }
+  label { display: inline-flex; gap: 6px; align-items: center; }
+  input[type=range] { width: 160px; }
+  .led { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #333; border: 1px solid #111; vertical-align: middle; }
+  .led.g { background: #3cff6a; box-shadow: 0 0 6px #3cff6a; } .led.r { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .led.y { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+  .muted { color: var(--muted); font-size: 12px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 13px; }
+  .kv b { font-weight: 600; color: #fff; }
+
+  /* ---- φράγμα ---- */
+  svg text { font: 11px "Segoe UI", sans-serif; fill: var(--text); }
+  .gates { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
+  .gate { background: #1f2224; border: 1px solid var(--edge); border-radius: 4px; padding: 5px; text-align: center; font-size: 12px; }
+  .gate .w { font-weight: 600; font-size: 13px; }
+  .gate button { padding: 1px 6px; font-size: 11px; margin: 2px 1px; }
+  .gate.fault { border-color: var(--red); }
+  .faults { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; font-size: 12.5px; }
+
+  /* ---- εκτυπωτής ---- */
+  .paper { background: repeating-linear-gradient(#f4f1e6 0 36px, #e4efe4 36px 72px); color: #222; height: 230px; overflow-y: auto;
+           font: 12.5px/18px "Courier New", monospace; padding: 4px 14px; border-radius: 3px; white-space: pre-wrap;
+           border-left: 14px dotted #cfc9b8; border-right: 14px dotted #cfc9b8; }
+  .help { font-size: 13px; columns: 2; column-gap: 26px; }
+  .help p { margin: 0 0 6px; break-inside: avoid; }
+  kbd { background: #34383c; border: 1px solid #555; border-radius: 3px; padding: 0 4px; font-size: 12px; }
+  #log { font: 12px Consolas, monospace; height: 96px; overflow-y: auto; color: #b8c7b8; white-space: pre; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Σύστημα ελέγχου θυροφραγμάτων ΔΕΗ — Κεντρικός Υπολογιστής</h1>
+  <span class="sub">Εξομοίωση του πρωτότυπου κώδικα Z80 (AMPER Α.Ε., 14-3-1989) · ερμάριο CPU + SAFETY · τερματικό VT100 ELOT 927 · ψεύτικος Τοπικός</span>
+</header>
+<main>
+  <section>
+    <div class="crt" id="crt" tabindex="0">
+      <pre id="screen"></pre>
+      <span class="focus-hint" id="focusHint">κάντε κλικ εδώ για πληκτρολόγηση</span>
+    </div>
+    <div class="box" style="margin-top:12px">
+      <div class="row">
+        <button id="btnReset" title="Επαναφορά τροφοδοσίας (η μη πτητική μνήμη διατηρείται)">⏻ Επανεκκίνηση</button>
+        <label>Ταχύτητα <select id="speed"><option value="1">×1 πραγματικός χρόνος</option><option value="4">×4</option><option value="20">×20</option></select></label>
+        <label><span class="led" id="ledWd"></span> watchdog</label>
+        <label><span class="led" id="ledTx"></span> TX</label>
+        <label><span class="led" id="ledRx"></span> RX γραμμής</label>
+        <button id="btnAmber" title="Πράσινος ή πορτοκαλί φωσφόρος">φωσφόρος</button>
+        <button id="btnEeprom" class="warn" title="Σβήνει τη μη πτητική μνήμη (EEPROM C000h)">σβήσιμο EEPROM</button>
+        <span class="muted" id="perf"></span>
+      </div>
+    </div>
+    <div class="box" style="margin-top:12px">
+      <h2>Εκτυπωτής συμβάντων (SAFETY SIO B, 4800 baud)</h2>
+      <div class="paper" id="paper"></div>
+    </div>
+    <div class="box help" style="margin-top:12px">
+      <p><b>Πρώτη εκκίνηση:</b> μετά το «ΠΕΡΙΜΕΝΕΤΕ…» πατήστε <kbd>2</kbd> (ολική επανεκκίνηση: αρχικές τιμές από την EPROM γράφονται στην EEPROM). Μετά μπορείτε να πατάτε <kbd>1</kbd> (μερική: φόρτωση από την EEPROM).</p>
+      <p><b>Μενού:</b> <kbd>1</kbd> Εποπτεία · <kbd>2</kbd> Παράμετροι · <kbd>3</kbd> Πρόγραμμα άρδευσης · <kbd>4</kbd> Πρόβλεψη ΥΗΣ · <kbd>5</kbd> Πίνακας ισχύος/παροχής · <kbd>6</kbd> Πίνακας στάθμης/παροχής · <kbd>Esc</kbd> επιστροφή.</p>
+      <p><b>Εποπτεία:</b> <kbd>K</kbd> θερινό · <kbd>X</kbd> χειμερινό · <kbd>E</kbd> επιθυμητή παροχή (2 ψηφία, π.χ. <kbd>E</kbd> <kbd>8</kbd><kbd>0</kbd>) · <kbd>A</kbd> αναγνώριση σφαλμάτων · <kbd>+</kbd> κλείδωμα. Τα ελληνικά πλήκτρα μεταφράζονται σε ELOT 927 (π.χ. <kbd>Κ</kbd> → j).</p>
+      <p><b>Προσοχή, όπως και το 1989:</b> πληκτρολογείτε αφού τελειώσει το σχέδιο της οθόνης (4800 baud). Αν φτάσουν δύο χαρακτήρες μαζί, το <code>IN_KEY</code> τους θεωρεί πλήκτρο-βέλος.</p>
+      <p><b>Ρολόι:</b> στις Παραμέτρους ορίζετε ημέρα και ώρα (το πρόγραμμα ξεκινά από ΔΕΥΤΕΡΑ 00:00). Το βελάκι ↑↓ μετακινεί την επιλογή, <kbd>$</kbd> αποθηκεύει.</p>
+    </div>
+  </section>
+
+  <aside>
+    <div class="box">
+      <h2>Τοπικός Υπολογιστής (εξομοίωση) — φράγμα</h2>
+      <svg id="dam" viewBox="0 0 410 170" width="100%"></svg>
+      <div class="kv" id="state"></div>
+    </div>
+    <div class="box" style="margin-top:12px">
+      <h2>Υδραυλικά</h2>
+      <div class="row"><label>Εισροή Ασωμάτων <input type="range" id="qIn" min="0" max="400" step="1"></label><b id="qInV"></b></div>
+      <div class="row"><label>Υδροληψία Μακροχωρίου <input type="range" id="qDiv" min="0" max="40" step="1"></label><b id="qDivV"></b></div>
+      <div class="row"><label>Ταχύτητα υδραυλικών <select id="hydro"><option value="1">×1</option><option value="10">×10</option><option value="60" selected>×60</option><option value="300">×300</option></select></label>
+        <span class="muted">(ο ταμιευτήρας αλλάζει αργά: 3594 m³ ανά cm)</span></div>
+    </div>
+    <div class="box" style="margin-top:12px">
+      <h2>Θυροφράγματα</h2>
+      <div class="gates" id="gates"></div>
+    </div>
+    <div class="box" style="margin-top:12px">
+      <h2>Βλάβες / σήματα Τοπικού</h2>
+      <div class="faults" id="faults"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnLine" class="on">γραμμή: συνδεδεμένη</button>
+        <button id="btnLocalReset">επανεκκίνηση Τοπικού</button>
+      </div>
+    </div>
+    <div class="box" style="margin-top:12px">
+      <h2>Γραμμή 1200 baud 8E1 — πλαίσια</h2>
+      <div id="log"></div>
+    </div>
+  </aside>
+</main>
+
+<script src="rom.js"></script>
+<script src="z80.js"></script>
+<script src="machine.js"></script>
+<script src="terminal.js"></script>
+<script src="local.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

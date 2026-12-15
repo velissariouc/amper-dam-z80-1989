@@ -1,0 +1,107 @@
+.Z80
+    
+;************************  DATE=04-02-88  *********************
+;
+;	PROGRAM : U S E I N I . M A C
+;
+;
+	GLOBAL		USEINI
+	EXT	MENU,EPRPAR,EPRMWA,EPRARD,EPRQ_H
+;
+;
+	INCLUDE B:EQUS.MAC
+	INCLUDE	B:M-SCRN.MAC
+;------------------------------------------------------------------------------
+;
+;	USER  ROUTINE INITIALISATION
+;
+USEINI:	CLRSCR
+	GR_INI
+	GOTOXY	5,1
+	WRITE	'EKKINHrH KENTPIKOY YpOkOcIrTH'
+READT1:	GOTOXY	7,1
+	WRITE	'KATAXxPHrTE xPA (xxkk) :'
+	READN	T1,4
+	TCHECK	T1	;check time
+	CP	0
+	JP	NZ,READT1
+	MOVEW	HOURs,T1
+	MOVEW	MINUTs,T1+2
+	LD	HL,HOURs
+	CALL	ASCBIN
+	LD	(HOUR),BC
+	LD	HL,MINUTs
+	CALL	ASCBIN
+	LD	(MINUTE),BC
+READAY:	GOTOXY	8,1
+	WRITE	'KATAXxPHrTE HMEPA (dEYTEPA=1..KYPIAKH=7) :'
+	READN	DAYNs,1
+	LD	A,(DAYNs)
+	CP	'0'
+	JR	Z,READAY
+	CP	'8'
+	JR	Z,READAY
+	CP	'9'
+	JR	Z,READAY
+	SUB	'0'
+	LD	(DAY),A
+	GOTOXY	10,1
+	WRITE	'1. ANAcNxrH dEdOMENxN ApO ROM'
+	GOTOXY	11,1
+	WRITE	'2. ANAcNxrH dEdOMENxN ApO EPROM'
+	GOTOXY	13,1
+	WRITE	'EpIkEjTE 1 , 2 '
+	GETKEY
+	CP	'1'
+	JP	Z,RD_ROM
+	CALL	VAR
+	LD	DE,ARDDAT
+	LD	HL,ARDATe
+	LD	BC,252
+	LDIR			;copy data from eprom
+	LD	DE,KAPPAs
+	LD	HL,KAPPAe
+	LD	BC,27
+	LDIR
+	LD	DE,MWATs
+	LD	HL,MWATe
+	LD	BC,264
+	LDIR	
+	LD	DE,Q_HEs
+	LD	HL,Q_HEe
+	LD	BC,500
+	LDIR		
+	CALL	MENU
+	RET
+
+RD_ROM:	
+	CALL	VAR
+	LD	HL,ARDDAT
+	LD	B,84
+AGAIN:	LD	(HL),'0'
+	INC	HL
+	LD	(HL),'0'
+	INC	HL
+	LD	(HL),'#'
+	INC	HL
+	DJNZ	AGAIN
+;..............................................................
+; initialization for prediction
+
+        LD      HL,Q_HEr
+        LD      DE,Q_HEs
+        LD      BC,500
+        LDIR
+
+        LD      HL,MWATr
+        LD      DE,MWATs
+        LD      BC,264
+        LDIR
+
+	CALL	EPRPAR	;copy parameters to eprom
+	CALL	EPRMWA ;copy mwat-matrix to eprom
+	CALL	EPRARD	;copy arddat-martix to eprom
+	CALL	EPRQ_H	;copy Q_He matrix to eprom
+	CALL	MENU
+	RET
+

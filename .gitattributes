@@ -1,0 +1,6 @@
+# Οι πηγές CP/M αποθηκεύονται αυτούσιες (CRLF και γέμισμα ^Z)
+*.MAC -text linguist-language=Assembly
+*.ASM -text linguist-language=Assembly
+*.exe binary
+*.png binary
+*.pdf binary

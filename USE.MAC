@@ -1,0 +1,189 @@
+
+
+
+
+
+
+
+.Z80
+    
+;************************  DATE=04-02-88  *********************
+;
+;	PROGRAM : U S E I N I . M A C
+;
+;
+	GLOBAL		USEINI
+	EXT	MENU,EPRPAR,EPRMWA,EPRARD,EPRQ_H,LOPCTL
+;
+;
+	INCLUDE B:EQUS.MAC
+	INCLUDE	B:M-SCRN.MAC
+;
+;	USER  ROUTINE INITIALISATION
+;
+USEINI:
+	CLRSCR
+	GR_INI
+	GOTOXY	5,10
+	WRITE	'pEPIMENETE...'
+	LD	B,5
+DELAY1:	PUSH	BC
+	LD	HL,0FFFFH
+DELAY:	PUSH	HL
+	CALL	LOPCTL
+	POP	HL
+	DEC	HL
+	LD	A,L
+	OR	H
+	JR	NZ,DELAY
+	POP	BC
+	DJNZ	DELAY1
+;
+	CLRSCR
+	GR_INI
+	GOTOXY	5,10
+	WRITE	'EKKINHrH KENTPIKOY YpOkOcIrTH'  
+	CALL	LOPCTL
+	GOTOXY	6,10
+	WRITE	'-----------------------------'
+	CALL	LOPCTL
+	GOTOXY	10,1
+	WRITE	'1. MEPIKH EpANEKKINHrH'
+	CALL	LOPCTL
+	GOTOXY	14,1
+	WRITE	'2. OkIKH EpANEKKINHrH'
+	CALL	LOPCTL
+	GOTOXY	20,1
+	WRITE	'hYMHhEITE NA KATAXxPHrETE: HMEPA,xPA,kEpTA...'
+	CALL	LOPCTL
+	GOTOXY	21,1
+	WRITE	'KAI pPOcPAMMA kEITOYPcIAr'
+SELECT:	CALL	LOPCTL
+	GOTOXY	17,7
+	WRITE	'EpIkEnTE 1:'
+	CALL	RD_KEY
+	CP	'2'
+	JP	Z,RD_ROM
+	CP	'1'
+	JR	NZ,SELECT
+	CALL	LOPCTL
+	CALL	VAR
+	CALL	LOPCTL
+	CALL	COMINI
+	CALL	LOPCTL
+	LD	DE,ARDDAT
+	LD	HL,ARDATe
+	LD	BC,252
+	LDIR			;copy data from eprom
+	CALL	LOPCTL
+	LD	DE,KAPPAs
+	LD	HL,KAPPAe
+	LD	BC,45+9
+	LDIR
+	CALL	LOPCTL
+	LD	DE,MWATs
+	LD	HL,MWATe
+	LD	BC,264
+	LDIR	
+	CALL	LOPCTL
+	LD	DE,Q_HEs
+	LD	HL,Q_HEe
+	LD	BC,500
+	LDIR	
+	CALL	LOPCTL	
+	CALL	MENU
+	CALL	LOPCTL
+	RET
+
+RD_ROM:	
+	CALL	VAR
+	CALL	COMINI
+	LD	HL,ARDDAT
+	LD	B,84
+AGAIN:	LD	(HL),'0'
+	INC	HL
+	LD	(HL),'0'
+	INC	HL
+	LD	(HL),'#'
+	INC	HL
+	DJNZ	AGAIN
+;..............................................................
+; initialization for prediction
+
+        LD      HL,Q_HEr
+        LD      DE,Q_HEs
+        LD      BC,500
+        LDIR
+
+        LD      HL,MWATr
+        LD      DE,MWATs
+        LD      BC,264
+        LDIR
+
+	CALL	EPRPAR	;copy parameters to eprom
+	CALL	EPRMWA ;copy mwat-matrix to eprom
+	CALL	EPRARD	;copy arddat-martix to eprom
+	CALL	EPRQ_H	;copy Q_He matrix to eprom
+	CALL	MENU
+	RET
+
+
+;============================================================
+	EXT	RTUSPD,RX_XXX,SILRAM
+;
+RTXBUF	EQU	50H
+DLE	EQU	'<'
+RXMOD1	EQU	18H
+RXMOD2	EQU	19H
+TOCUNT	EQU	13H
+TXCUNT	EQU	14H
+TXPNTR	EQU	16H
+TXFLAG	EQU	0
+STATU	EQU	10H
+STATU1	EQU	11H
+OFFLAG	EQU	0
+STPFLG	EQU	1
+AOFFLG	EQU	5
+ETYFLG	EQU	4
+RXCRCB	EQU	1AH
+TXCRCB	EQU	1EH
+RRXBUF	EQU	20H
+RTUAD0	EQU	00110011B		; '3'
+;
+COMINI:	LD	IX,SILRAM
+	LD	(IX),8		;O/P POINTER
+	LD	(IX+1),8	;I/P POINTER
+	LD	(IX+2),0	;NO OF ITEMS CURRENTLY STORED
+	LD	(IX+3),80	;SILO CAPACITY
+	LD	(IX+4),3	;NO OF BYTES PER ITEM
+;
+	LD	IY,RTUSPD
+	LD	(IY+RTXBUF),DLE
+	LD	(IY+STATU),01001010B
+	RES	OFFLAG,(IY+STATU1)
+	LD	(IY+TXCRCB),0
+	LD	(IY+TXCRCB+1),0
+	LD	(IY+RXCRCB),0
+	LD	(IY+RXCRCB+1),0
+	LD	(IY+RTXBUF+2),01000100B
+	LD	(IY+TXCUNT),4
+	LD	(IY+TXPNTR),RTXBUF
+	LD	(IY+TXPNTR+3),0
+	LD	HL,RX_XXX
+	LD	(IY+RXMOD1),L
+	LD	(IY+RXMOD2),H
+	LD	(IY+RTXBUF+1),'3'
+	LD	(IY+TOCUNT),0FFH
+	SET	TXFLAG,(IY+STATU)
+;
+	RET
+;....................................................................
+RD_KEY:	CALL	LOPCTL
+	LD	C,4BH
+	IN	A,(C)
+	BIT	0,A
+	JR	Z,RD_KEY
+	DEC	C
+	IN	A,(C)
+	RET			;EXIT RD_KEY	
+;...................................................................
