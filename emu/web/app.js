@@ -4,6 +4,14 @@
   const $ = id => document.getElementById(id);
   const CLOCK = VeriaMachine.CLOCK;
   const NVKEY = 'veria-nvram-v1';
+  const I18N = window.VERIA_I18N;
+
+  // ---------------- γλώσσα σελίδας (ελληνικά / English)
+  let lang = (new URLSearchParams(location.search).get('lang')) ||
+    (() => { try { return localStorage.getItem('veria-lang'); } catch (e) { return null; } })() ||
+    ((navigator.language || 'el').toLowerCase().startsWith('el') ? 'el' : 'en');
+  const EN = () => lang === 'en';
+  const T = (key, el) => (EN() ? I18N.ui[key] : el);
 
   // ---------------- μη πτητική μνήμη (EEPROM C000-DFFF) στο localStorage
   function loadNvram() {
@@ -79,8 +87,8 @@
     const bytes = VT100.keyToBytes(e);
     if (bytes) { machine.sioB.receive(bytes); e.preventDefault(); }
   });
-  crt.addEventListener('focus', () => { $('focusHint').textContent = 'πληκτρολόγιο ενεργό'; });
-  crt.addEventListener('blur', () => { $('focusHint').textContent = 'κάντε κλικ εδώ για πληκτρολόγηση'; });
+  crt.addEventListener('focus', () => { $('focusHint').textContent = T('focusOn', 'πληκτρολόγιο ενεργό'); });
+  crt.addEventListener('blur', () => { $('focusHint').textContent = T('focusIdle', 'κάντε κλικ εδώ για πληκτρολόγηση'); });
   crt.addEventListener('click', () => crt.focus());
 
   // ---------------- κουδούνι (BEL)
@@ -97,7 +105,7 @@
   // ---------------- έλεγχοι σελίδας
   $('btnReset').onclick = () => { powerOn(); crt.focus(); };
   $('btnEeprom').onclick = () => {
-    if (!confirm('Να σβηστεί η μη πτητική μνήμη (EEPROM); Ο Κεντρικός θα χρειαστεί ολική επανεκκίνηση (πλήκτρο 2).')) return;
+    if (!confirm(T('confirmEeprom', 'Να σβηστεί η μη πτητική μνήμη (EEPROM); Ο Κεντρικός θα χρειαστεί ολική επανεκκίνηση (πλήκτρο 2).'))) return;
     nvram = new Uint8Array(0x2000); try { localStorage.removeItem(NVKEY); } catch (e) { /* */ }
     powerOn();
   };
@@ -108,7 +116,7 @@
   $('btnLine').onclick = e => {
     rtu.online = !rtu.online;
     e.target.classList.toggle('on', rtu.online); e.target.classList.toggle('warn', !rtu.online);
-    e.target.textContent = rtu.online ? 'γραμμή: συνδεδεμένη' : 'γραμμή: ΚΟΜΜΕΝΗ';
+    lineLabel();
   };
   $('btnLocalReset').onclick = () => rtu.restart();
 
@@ -116,10 +124,10 @@
     const box = $('gates'); box.innerHTML = '';
     rtu.gates.forEach((g, i) => {
       const d = document.createElement('div'); d.className = 'gate';
-      d.innerHTML = `<div>Θύρα ${i + 1}</div><div class="w" id="gw${i}"></div>
-        <button id="ga${i}" title="Επιλογέας αυτόματο/χειροκίνητο (DILSTA)"></button><br>
-        <button id="gu${i}" title="Άνοδος (χειροκίνητα)">▲</button><button id="gd${i}" title="Κάθοδος (χειροκίνητα)">▼</button><br>
-        <button id="gf${i}" title="Βλάβη θύρας (FLTSTA)">βλάβη</button>`;
+      d.innerHTML = `<div>${T('gate', 'Θύρα')} ${i + 1}</div><div class="w" id="gw${i}"></div>
+        <button id="ga${i}" title="${T('gateAutoT', 'Επιλογέας αυτόματο/χειροκίνητο (DILSTA)')}"></button><br>
+        <button id="gu${i}" title="${T('upT', 'Άνοδος (χειροκίνητα)')}">▲</button><button id="gd${i}" title="${T('downT', 'Κάθοδος (χειροκίνητα)')}">▼</button><br>
+        <button id="gf${i}" title="${T('faultT', 'Βλάβη θύρας (FLTSTA)')}">${T('fault', 'βλάβη')}</button>`;
       box.appendChild(d);
       $('ga' + i).onclick = () => { g.auto = !g.auto; };
       $('gu' + i).onclick = () => { if (!g.auto) g.target = Math.min(250, Math.round(g.target) + 10); };
@@ -136,7 +144,7 @@
     const box = $('faults'); box.innerHTML = '';
     for (const [k, label] of FAULTS) {
       const l = document.createElement('label');
-      l.innerHTML = `<input type="checkbox" id="f_${k}"> ${label}`;
+      l.innerHTML = `<input type="checkbox" id="f_${k}"${rtu.err[k] ? ' checked' : ''}> ${T('f_' + k, label)}`;
       box.appendChild(l);
       l.querySelector('input').onchange = e => { rtu.err[k] = e.target.checked; };
     }
@@ -152,8 +160,8 @@
     let s = `<rect x="0" y="0" width="${W}" height="170" fill="#1a2430"/>`;
     s += `<rect x="0" y="${yAn}" width="170" height="${bed - yAn}" fill="var(--water)" opacity=".85"/>`;
     s += `<rect x="240" y="${Math.min(bed, yKat)}" width="170" height="${Math.max(0, bed - yKat)}" fill="var(--water)" opacity=".6"/>`;
-    s += `<line x1="0" x2="170" y1="${y4200}" y2="${y4200}" stroke="#ff5f56" stroke-dasharray="4 3"/><text x="4" y="${y4200 - 3}">42,00 ανώτατη</text>`;
-    s += `<line x1="0" x2="170" y1="${y3855}" y2="${y3855}" stroke="#ffb347" stroke-dasharray="4 3"/><text x="4" y="${y3855 - 3}">38,55 αναβαθμός</text>`;
+    s += `<line x1="0" x2="170" y1="${y4200}" y2="${y4200}" stroke="#ff5f56" stroke-dasharray="4 3"/><text x="4" y="${y4200 - 3}">${T('top', '42,00 ανώτατη')}</text>`;
+    s += `<line x1="0" x2="170" y1="${y3855}" y2="${y3855}" stroke="#ffb347" stroke-dasharray="4 3"/><text x="4" y="${y3855 - 3}">${T('sill', '38,55 αναβαθμός')}</text>`;
     // βάθρα και θύρες (όψη από κατάντη, μικρογραφία)
     s += `<rect x="170" y="${top}" width="70" height="${bed - top}" fill="#5b5f63"/>`;
     rtu.gates.forEach((g, i) => {
@@ -164,8 +172,8 @@
       if (g.move) s += `<text x="${x + 1}" y="${bed - gh - lift - 3}" style="fill:#3cff6a">${g.move > 0 ? '▲' : '▼'}</text>`;
     });
     s += `<rect x="0" y="${bed}" width="${W}" height="20" fill="#3b3026"/>`;
-    s += `<text x="6" y="14">ανάντη ${((rtu.hAn + 3610) / 100).toFixed(2)} m</text>`;
-    s += `<text x="300" y="14">κατάντη ${((rtu.hKat + 3500) / 100).toFixed(2)} m</text>`;
+    s += `<text x="6" y="14">${T('up', 'ανάντη')} ${((rtu.hAn + 3610) / 100).toFixed(2)} m</text>`;
+    s += `<text x="300" y="14">${T('down', 'κατάντη')} ${((rtu.hKat + 3500) / 100).toFixed(2)} m</text>`;
     s += `<text x="176" y="14">${rtu.qOut.toFixed(0)} m³/s</text>`;
     $('dam').innerHTML = s;
   }
@@ -174,16 +182,17 @@
     drawDam();
     const p = rtu.p;
     $('state').innerHTML =
-      `<span>Παροχή εκροής</span><b>${rtu.qOut.toFixed(1)} m³/s · μετρούμενη ${rtu.qMeas.toFixed(1)} (επιθυμητή ${rtu.qSetp})</b>` +
-      `<span>Εισροή / υδροληψία</span><b>${rtu.qIn} / ${rtu.qDiv} m³/s</b>` +
-      `<span>Παράμετροι Κεντρικού</span><b>K=${(p.KAPPA / 16).toFixed(2)} · Q_DEAD=${p.Q_DEAD} · SLACK=${p.SLACK} · W_20=${p.W_20} · RUNCON=${p.RUNCON}′</b>` +
-      `<span>Πλαίσια</span><b>λήψη ${rtu.stats.rx} · αποστολή ${rtu.stats.tx} · CRC λάθη ${rtu.stats.crcErr} · παράμετροι ${rtu.stats.params}` +
-      (rtu.stats.rejected ? ` · <span style="color:var(--amber)">απορρίφθηκαν ${rtu.stats.rejected}</span>` : '') + '</b>';
+      `<span>${T('st_q', 'Παροχή εκροής')}</span><b>${rtu.qOut.toFixed(1)} m³/s · ${T('st_meas', 'μετρούμενη')} ${rtu.qMeas.toFixed(1)} (${T('st_set', 'επιθυμητή')} ${rtu.qSetp})</b>` +
+      `<span>${T('st_in', 'Εισροή / υδροληψία')}</span><b>${rtu.qIn} / ${rtu.qDiv} m³/s</b>` +
+      `<span>${T('st_par', 'Παράμετροι Κεντρικού')}</span><b>K=${(p.KAPPA / 16).toFixed(2)} · Q_DEAD=${p.Q_DEAD} · SLACK=${p.SLACK} · W_20=${p.W_20} · RUNCON=${p.RUNCON}′</b>` +
+      `<span>${T('st_fr', 'Πλαίσια')}</span><b>${T('st_rx', 'λήψη')} ${rtu.stats.rx} · ${T('st_tx', 'αποστολή')} ${rtu.stats.tx} · ${T('st_crc', 'CRC λάθη')} ${rtu.stats.crcErr} · ${T('st_params', 'παράμετροι')} ${rtu.stats.params}` +
+      (rtu.stats.rejected ? ` · <span style="color:var(--amber)">${T('st_rej', 'απορρίφθηκαν')} ${rtu.stats.rejected}</span>` : '') + '</b>';
+    if (EN()) updateGloss();
     $('nvWarn').hidden = machine.nvram.some(v => v !== 0);
     $('qInV').textContent = rtu.qIn + ' m³/s'; $('qDivV').textContent = rtu.qDiv + ' m³/s';
     rtu.gates.forEach((g, i) => {
       $('gw' + i).textContent = (g.w / 100).toFixed(2).replace('.', ',') + ' m';
-      const a = $('ga' + i); a.textContent = g.auto ? 'ΑΥΤΟΜΑΤΟ' : 'ΧΕΙΡΟΚ.'; a.classList.toggle('on', g.auto);
+      const a = $('ga' + i); a.textContent = g.auto ? T('auto', 'ΑΥΤΟΜΑΤΟ') : T('manual', 'ΧΕΙΡΟΚ.'); a.classList.toggle('on', g.auto);
       $('gf' + i).classList.toggle('warn', g.fault);
       $('gw' + i).parentElement.classList.toggle('fault', g.fault);
     });
@@ -209,7 +218,7 @@
 
     blinkT += dt; if (blinkT > 0.5) { blinkT = 0; blink = !blink; term.dirty = true; }
     if (term.dirty) { $('screen').innerHTML = term.html(blink, document.activeElement === crt); term.dirty = false; }
-    if (printerDirty) { const p = $('paper'); p.textContent = paper; p.scrollTop = p.scrollHeight; printerDirty = false; }
+    if (printerDirty) { renderPaper(); printerDirty = false; }
 
     const wd = machine.watchdog.toggles !== wdSeen; wdSeen = machine.watchdog.toggles;
     $('ledWd').className = 'led ' + (wd ? 'g' : 'r');
@@ -218,13 +227,67 @@
 
     panelT += dt; if (panelT > 0.25) { panelT = 0; updatePanel(); }
     perfT += dt;
-    if (perfT > 2) { $('perf').textContent = `CPU εξομοίωσης ${(simAcc / (perfT * 10)).toFixed(0)}%`; perfT = 0; simAcc = 0; }
+    if (perfT > 2) { $('perf').textContent = `${T('perf', 'CPU εξομοίωσης')} ${(simAcc / (perfT * 10)).toFixed(0)}%`; perfT = 0; simAcc = 0; }
     requestAnimationFrame(frame);
   }
+
+  // ---------------- εκτυπωτής: στα αγγλικά, μετάφραση κάτω από κάθε γραμμή
+  function renderPaper() {
+    const p = $('paper');
+    if (!EN()) p.textContent = paper;
+    else {
+      const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      p.innerHTML = paper.split('\n').map(l => {
+        const tr = l.trim() ? I18N.translateLine(l) : '';
+        return esc(l) + (tr ? `\n<span class="tr">        → ${esc(tr)}</span>` : '');
+      }).join('\n');
+    }
+    p.scrollTop = p.scrollHeight;
+  }
+  // ---------------- «τι λέει η οθόνη»
+  let glossLast = '';
+  function updateGloss() {
+    const found = I18N.findPhrases(term.text());
+    const key = found.map(f => f.g).join('|');
+    if (key === glossLast) return;
+    glossLast = key;
+    const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    $('gloss').innerHTML = found.length
+      ? found.map(f => `<span class="gr">${esc(f.g)}</span><span>${esc(f.e)}</span>`).join('')
+      : `<span></span><span class="muted">${I18N.ui.glossEmpty}</span>`;
+  }
+  function lineLabel() {
+    const b = $('btnLine');
+    b.classList.toggle('on', rtu.online); b.classList.toggle('warn', !rtu.online);
+    b.textContent = rtu.online ? T('lineOn', 'γραμμή: συνδεδεμένη') : T('lineOff', 'γραμμή: ΚΟΜΜΕΝΗ');
+  }
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.title = EN() ? 'Dam gate control — Central Computer emulator (AMPER 1989)' : 'Κεντρικός Υπολογιστής θυροφραγμάτων — εξομοιωτής (AMPER 1989)';
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      if (el.dataset.el === undefined) el.dataset.el = el.innerHTML;
+      el.innerHTML = EN() ? I18N.ui[el.dataset.i18n] : el.dataset.el;
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+      if (el.dataset.elTitle === undefined) el.dataset.elTitle = el.title;
+      el.title = EN() ? I18N.ui[el.dataset.i18nTitle] : el.dataset.elTitle;
+    });
+    $('btnLang').textContent = EN() ? 'ΕΛ' : 'EN';
+    $('glossBox').hidden = !EN(); glossLast = '';
+    $('focusHint').textContent = document.activeElement === crt ? T('focusOn', 'πληκτρολόγιο ενεργό') : T('focusIdle', 'κάντε κλικ εδώ για πληκτρολόγηση');
+    buildGateUI(); buildFaultUI(); lineLabel(); renderPaper();
+    if (EN()) updateGloss();
+  }
+  $('btnLang').onclick = () => {
+    lang = EN() ? 'el' : 'en';
+    try { localStorage.setItem('veria-lang', lang); } catch (e) { /* */ }
+    applyLang();
+  };
 
   buildRTU();
   $('qIn').value = rtu.qIn; $('qDiv').value = rtu.qDiv;
   powerOn();
+  applyLang();
   requestAnimationFrame(frame);
   crt.focus();
 })();

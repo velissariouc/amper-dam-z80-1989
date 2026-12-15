@@ -35,6 +35,9 @@
   .crt.amber #screen { color: var(--amber); text-shadow: 0 0 4px rgba(255,179,71,.5); }
   .crt.amber #screen .r { background: var(--amber); color: #120a00; }
 
+  .gloss { font-size: 13px; display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; }
+  .gloss .gr { color: var(--phos); font-family: Consolas, monospace; font-size: 12px; }
+  .paper .tr { color: #2a5d9f; font-style: italic; }
   .nvwarn { margin-top: 12px; border-color: var(--amber); color: #ffe2b8; background: #3a2e1c; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   button, select { background: #34383c; color: var(--text); border: 1px solid #4a4f54; border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer; }
@@ -71,8 +74,9 @@
 </head>
 <body>
 <header>
-  <h1>Σύστημα ελέγχου θυροφραγμάτων ΔΕΗ — Κεντρικός Υπολογιστής</h1>
-  <span class="sub">Εξομοίωση του πρωτότυπου κώδικα Z80 (AMPER Α.Ε., 14-3-1989) · ερμάριο CPU + SAFETY · τερματικό VT100 ELOT 927 · ψεύτικος Τοπικός</span>
+  <h1 data-i18n="title">Σύστημα ελέγχου θυροφραγμάτων ΔΕΗ — Κεντρικός Υπολογιστής</h1>
+  <span class="sub" data-i18n="sub">Εξομοίωση του πρωτότυπου κώδικα Z80 (AMPER Α.Ε., 14-3-1989) · ερμάριο CPU + SAFETY · τερματικό VT100 ELOT 927 · ψεύτικος Τοπικός</span>
+  <button id="btnLang" style="margin-left:auto" title="Ελληνικά / English">EN</button>
 </header>
 <main>
   <section>
@@ -80,68 +84,72 @@
       <pre id="screen"></pre>
       <span class="focus-hint" id="focusHint">κάντε κλικ εδώ για πληκτρολόγηση</span>
     </div>
-    <div class="box nvwarn" id="nvWarn" hidden>
+    <div class="box" id="glossBox" style="margin-top:12px" hidden>
+      <h2 data-i18n="gloss">What the screen says (English)</h2>
+      <div id="gloss" class="gloss"></div>
+    </div>    <div class="box nvwarn" id="nvWarn" data-i18n="nvWarn" hidden>
       ⚠ Η μη πτητική μνήμη (EEPROM) του Κεντρικού είναι <b>άδεια</b>. Στο μενού εκκίνησης πατήστε <kbd>2</kbd>
       (ΟΛΙΚΗ ΕΠΑΝΕΚΚΙΝΗΣΗ), ώστε να γραφτούν οι αρχικές τιμές. Με <kbd>1</kbd> ο Κεντρικός φορτώνει μηδενικά
       και τα στέλνει στον Τοπικό (π.χ. σταθερά K = 0), όπως θα γινόταν και στο πραγματικό σύστημα.
     </div>
     <div class="box" style="margin-top:12px">
       <div class="row">
-        <button id="btnReset" title="Επαναφορά τροφοδοσίας (η μη πτητική μνήμη διατηρείται)">⏻ Επανεκκίνηση</button>
-        <label>Ταχύτητα <select id="speed"><option value="1">×1 πραγματικός χρόνος</option><option value="4">×4</option><option value="20">×20</option></select></label>
+        <button id="btnReset" data-i18n="btnReset" data-i18n-title="btnResetT" title="Επαναφορά τροφοδοσίας (η μη πτητική μνήμη διατηρείται)">⏻ Επανεκκίνηση</button>
+        <label><span data-i18n="speed">Ταχύτητα</span> <select id="speed"><option value="1" data-i18n="speed1">×1 πραγματικός χρόνος</option><option value="4">×4</option><option value="20">×20</option></select></label>
         <label><span class="led" id="ledWd"></span> watchdog</label>
         <label><span class="led" id="ledTx"></span> TX</label>
-        <label><span class="led" id="ledRx"></span> RX γραμμής</label>
-        <button id="btnAmber" title="Πράσινος ή πορτοκαλί φωσφόρος">φωσφόρος</button>
-        <button id="btnEeprom" class="warn" title="Σβήνει τη μη πτητική μνήμη (EEPROM C000h)">σβήσιμο EEPROM</button>
+        <label><span class="led" id="ledRx"></span> <span data-i18n="ledLine">RX γραμμής</span></label>
+        <button id="btnAmber" data-i18n="btnAmber" data-i18n-title="btnAmberT" title="Πράσινος ή πορτοκαλί φωσφόρος">φωσφόρος</button>
+        <button id="btnEeprom" class="warn" data-i18n="btnEeprom" data-i18n-title="btnEepromT" title="Σβήνει τη μη πτητική μνήμη (EEPROM C000h)">σβήσιμο EEPROM</button>
         <span class="muted" id="perf"></span>
       </div>
     </div>
     <div class="box" style="margin-top:12px">
-      <h2>Εκτυπωτής συμβάντων (SAFETY SIO B, 4800 baud)</h2>
+      <h2 data-i18n="printer">Εκτυπωτής συμβάντων (SAFETY SIO B, 4800 baud)</h2>
       <div class="paper" id="paper"></div>
     </div>
     <div class="box help" style="margin-top:12px">
-      <p><b>Πρώτη εκκίνηση:</b> μετά το «ΠΕΡΙΜΕΝΕΤΕ…» πατήστε <kbd>2</kbd> (ολική επανεκκίνηση: αρχικές τιμές από την EPROM γράφονται στην EEPROM). Μετά μπορείτε να πατάτε <kbd>1</kbd> (μερική: φόρτωση από την EEPROM).</p>
-      <p><b>Μενού:</b> <kbd>1</kbd> Εποπτεία · <kbd>2</kbd> Παράμετροι · <kbd>3</kbd> Πρόγραμμα άρδευσης · <kbd>4</kbd> Πρόβλεψη ΥΗΣ · <kbd>5</kbd> Πίνακας ισχύος/παροχής · <kbd>6</kbd> Πίνακας στάθμης/παροχής · <kbd>Esc</kbd> επιστροφή.</p>
-      <p><b>Εποπτεία:</b> <kbd>K</kbd> θερινό · <kbd>X</kbd> χειμερινό · <kbd>E</kbd> επιθυμητή παροχή (2 ψηφία, π.χ. <kbd>E</kbd> <kbd>8</kbd><kbd>0</kbd>) · <kbd>A</kbd> αναγνώριση σφαλμάτων · <kbd>+</kbd> κλείδωμα. Τα ελληνικά πλήκτρα μεταφράζονται σε ELOT 927 (π.χ. <kbd>Κ</kbd> → j).</p>
-      <p><b>Προσοχή, όπως και το 1989:</b> πληκτρολογείτε αφού τελειώσει το σχέδιο της οθόνης (4800 baud). Αν φτάσουν δύο χαρακτήρες μαζί, το <code>IN_KEY</code> τους θεωρεί πλήκτρο-βέλος.</p>
-      <p><b>Ρολόι:</b> στις Παραμέτρους ορίζετε ημέρα και ώρα (το πρόγραμμα ξεκινά από ΔΕΥΤΕΡΑ 00:00). Το βελάκι ↑↓ μετακινεί την επιλογή, <kbd>$</kbd> αποθηκεύει.</p>
+      <p data-i18n="help1"><b>Πρώτη εκκίνηση:</b> μετά το «ΠΕΡΙΜΕΝΕΤΕ…» πατήστε <kbd>2</kbd> (ολική επανεκκίνηση: αρχικές τιμές από την EPROM γράφονται στην EEPROM). Μετά μπορείτε να πατάτε <kbd>1</kbd> (μερική: φόρτωση από την EEPROM).</p>
+      <p data-i18n="help2"><b>Μενού:</b> <kbd>1</kbd> Εποπτεία · <kbd>2</kbd> Παράμετροι · <kbd>3</kbd> Πρόγραμμα άρδευσης · <kbd>4</kbd> Πρόβλεψη ΥΗΣ · <kbd>5</kbd> Πίνακας ισχύος/παροχής · <kbd>6</kbd> Πίνακας στάθμης/παροχής · <kbd>Esc</kbd> επιστροφή.</p>
+      <p data-i18n="help3"><b>Εποπτεία:</b> <kbd>K</kbd> θερινό · <kbd>X</kbd> χειμερινό · <kbd>E</kbd> επιθυμητή παροχή (2 ψηφία, π.χ. <kbd>E</kbd> <kbd>8</kbd><kbd>0</kbd>) · <kbd>A</kbd> αναγνώριση σφαλμάτων · <kbd>+</kbd> κλείδωμα. Τα ελληνικά πλήκτρα μεταφράζονται σε ELOT 927 (π.χ. <kbd>Κ</kbd> → j).</p>
+      <p data-i18n="help4"><b>Προσοχή, όπως και το 1989:</b> πληκτρολογείτε αφού τελειώσει το σχέδιο της οθόνης (4800 baud). Αν φτάσουν δύο χαρακτήρες μαζί, το <code>IN_KEY</code> τους θεωρεί πλήκτρο-βέλος.</p>
+      <p data-i18n="help5"><b>Ρολόι:</b> στις Παραμέτρους ορίζετε ημέρα και ώρα (το πρόγραμμα ξεκινά από ΔΕΥΤΕΡΑ 00:00). Το βελάκι ↑↓ μετακινεί την επιλογή, <kbd>$</kbd> αποθηκεύει.</p>
     </div>
   </section>
 
   <aside>
     <div class="box">
-      <h2>Τοπικός Υπολογιστής (εξομοίωση) — φράγμα</h2>
+      <h2 data-i18n="local">Τοπικός Υπολογιστής (εξομοίωση) — φράγμα</h2>
       <svg id="dam" viewBox="0 0 410 170" width="100%"></svg>
       <div class="kv" id="state"></div>
     </div>
     <div class="box" style="margin-top:12px">
-      <h2>Υδραυλικά</h2>
-      <div class="row"><label>Εισροή Ασωμάτων <input type="range" id="qIn" min="0" max="400" step="1"></label><b id="qInV"></b></div>
-      <div class="row"><label>Υδροληψία Μακροχωρίου <input type="range" id="qDiv" min="0" max="40" step="1"></label><b id="qDivV"></b></div>
-      <div class="row"><label>Ταχύτητα υδραυλικών <select id="hydro"><option value="1">×1</option><option value="10">×10</option><option value="60" selected>×60</option><option value="300">×300</option></select></label>
-        <span class="muted">(ο ταμιευτήρας αλλάζει αργά: 3594 m³ ανά cm)</span></div>
+      <h2 data-i18n="hydro">Υδραυλικά</h2>
+      <div class="row"><label><span data-i18n="qIn">Εισροή Ασωμάτων</span> <input type="range" id="qIn" min="0" max="400" step="1"></label><b id="qInV"></b></div>
+      <div class="row"><label><span data-i18n="qDiv">Υδροληψία Μακροχωρίου</span> <input type="range" id="qDiv" min="0" max="40" step="1"></label><b id="qDivV"></b></div>
+      <div class="row"><label><span data-i18n="hydroSpeed">Ταχύτητα υδραυλικών</span> <select id="hydro"><option value="1">×1</option><option value="10">×10</option><option value="60" selected>×60</option><option value="300">×300</option></select></label>
+        <span class="muted" data-i18n="hydroNote">(ο ταμιευτήρας αλλάζει αργά: 3594 m³ ανά cm)</span></div>
     </div>
     <div class="box" style="margin-top:12px">
-      <h2>Θυροφράγματα</h2>
+      <h2 data-i18n="gates">Θυροφράγματα</h2>
       <div class="gates" id="gates"></div>
     </div>
     <div class="box" style="margin-top:12px">
-      <h2>Βλάβες / σήματα Τοπικού</h2>
+      <h2 data-i18n="faults">Βλάβες / σήματα Τοπικού</h2>
       <div class="faults" id="faults"></div>
       <div class="row" style="margin-top:8px">
         <button id="btnLine" class="on">γραμμή: συνδεδεμένη</button>
-        <button id="btnLocalReset">επανεκκίνηση Τοπικού</button>
+        <button id="btnLocalReset" data-i18n="localReset">επανεκκίνηση Τοπικού</button>
       </div>
     </div>
     <div class="box" style="margin-top:12px">
-      <h2>Γραμμή 1200 baud 8E1 — πλαίσια</h2>
+      <h2 data-i18n="frames">Γραμμή 1200 baud 8E1 — πλαίσια</h2>
       <div id="log"></div>
     </div>
   </aside>
 </main>
 
+<script src="i18n.js"></script>
 <script src="rom.js"></script>
 <script src="z80.js"></script>
 <script src="machine.js"></script>

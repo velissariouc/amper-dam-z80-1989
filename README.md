@@ -6,6 +6,8 @@
 τρέχει σε εξομοιωμένο ερμάριο AMPER, με τερματικό VT100 (ελληνικά ELOT 927), εκτυπωτή συμβάντων και
 εξομοιωμένο Τοπικό Υπολογιστή στο φράγμα.
 
+**[English version / Αγγλική έκδοση](README.en.md)** · η σελίδα του εξομοιωτή έχει κουμπί **EN/ΕΛ**.
+
 *English: Original 1988–89 Z80 assembly source of the central supervisory computer of a dam gate
 control system built by AMPER S.A. for the Greek Public Power Corporation (DEH) on the Aliakmon river
 near Veria, with Greek documentation and an in-browser emulator that runs the original code.*
