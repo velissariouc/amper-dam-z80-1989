@@ -119,7 +119,7 @@
       let dil = 0, flt = 0, e1 = 0, e2 = 0, e3 = 0, e4 = 0;
       this.gates.forEach((g, i) => {
         if (g.auto) dil |= 1 << (i + 1);
-        if (g.fault) flt |= 1 << (i + 1);
+        if (!g.fault) flt |= 1 << (i + 1);                  // FLTSTA: 1 = θύρα εντάξει, 0 = βλάβη (REFRES.MAC: FLT)
         if (g.w <= 0.5) e3 |= 1 << i;                       // κάτω τερματικός
         if (g.w >= 249.5) e4 |= 1 << i;                     // άνω τερματικός
         if (g.w > 200) e1 |= 0x40;                          // άνοιγμα > 2 m
