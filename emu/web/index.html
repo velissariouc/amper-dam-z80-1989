@@ -99,6 +99,7 @@
         <label><span class="led" id="ledWd"></span> watchdog</label>
         <label><span class="led" id="ledTx"></span> TX</label>
         <label><span class="led" id="ledRx"></span> <span data-i18n="ledLine">RX γραμμής</span></label>
+        <button id="btnScreens" title=""></button>
         <button id="btnAmber" data-i18n="btnAmber" data-i18n-title="btnAmberT" title="Πράσινος ή πορτοκαλί φωσφόρος">φωσφόρος</button>
         <button id="btnEeprom" class="warn" data-i18n="btnEeprom" data-i18n-title="btnEepromT" title="Σβήνει τη μη πτητική μνήμη (EEPROM C000h)">σβήσιμο EEPROM</button>
         <span class="muted" id="perf"></span>
@@ -109,6 +110,7 @@
       <div class="paper" id="paper"></div>
     </div>
     <div class="box help" style="margin-top:12px">
+      <p data-i18n="help0"><b>Οθόνες:</b> το κουμπί «Οθόνες» αλλάζει EPROM: η αυθεντική ελληνική ή μια <b>αγγλική μετάφραση</b> του ίδιου κώδικα του 1989, όπου έχουν αλλάξει μόνο τα μηνύματα (ίδιο μήκος, ίδιες διευθύνσεις).</p>
       <p data-i18n="help1"><b>Πρώτη εκκίνηση:</b> μετά το «ΠΕΡΙΜΕΝΕΤΕ…» πατήστε <kbd>2</kbd> (ολική επανεκκίνηση: αρχικές τιμές από την EPROM γράφονται στην EEPROM). Μετά μπορείτε να πατάτε <kbd>1</kbd> (μερική: φόρτωση από την EEPROM).</p>
       <p data-i18n="help2"><b>Μενού:</b> <kbd>1</kbd> Εποπτεία · <kbd>2</kbd> Παράμετροι · <kbd>3</kbd> Πρόγραμμα άρδευσης · <kbd>4</kbd> Πρόβλεψη ΥΗΣ · <kbd>5</kbd> Πίνακας ισχύος/παροχής · <kbd>6</kbd> Πίνακας στάθμης/παροχής · <kbd>Esc</kbd> επιστροφή.</p>
       <p data-i18n="help3"><b>Εποπτεία:</b> <kbd>K</kbd> θερινό · <kbd>X</kbd> χειμερινό · <kbd>E</kbd> επιθυμητή παροχή (2 ψηφία, π.χ. <kbd>E</kbd> <kbd>8</kbd><kbd>0</kbd>) · <kbd>A</kbd> αναγνώριση σφαλμάτων · <kbd>+</kbd> κλείδωμα. Τα ελληνικά πλήκτρα μεταφράζονται σε ELOT 927 (π.χ. <kbd>Κ</kbd> → j).</p>
@@ -151,6 +153,7 @@
 
 <script src="i18n.js"></script>
 <script src="rom.js"></script>
+<script src="rom-en.js"></script>
 <script src="z80.js"></script>
 <script src="machine.js"></script>
 <script src="terminal.js"></script>

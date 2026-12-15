@@ -29,7 +29,14 @@
     }, 500);
   }
 
-  const rom = Uint8Array.from(atob(window.VERIA_ROM.base64), c => c.charCodeAt(0));
+  const decode = r => Uint8Array.from(atob(r.base64), c => c.charCodeAt(0));
+  const roms = { el: decode(window.VERIA_ROM), en: window.VERIA_ROM_EN ? decode(window.VERIA_ROM_EN) : null };
+  // Ποια EPROM τρέχει: η αυθεντική ελληνική ή η αγγλική μετάφραση των μηνυμάτων (ίδιος κώδικας)
+  let screens = (new URLSearchParams(location.search).get('screens')) ||
+    (() => { try { return localStorage.getItem('veria-screens'); } catch (e) { return null; } })() ||
+    (lang === 'en' ? 'en' : 'el');
+  if (!roms[screens]) screens = 'el';
+  const GREEK_SCREENS = () => screens === 'el';
   const term = new VT100(80, 25);
   let machine, rtu, nvram = loadNvram();
   const act = { tx: 0, rx: 0 };
@@ -65,7 +72,7 @@
   }
 
   function powerOn() {
-    machine = new VeriaMachine(rom, { nvram, onNvramWrite: saveNvramSoon });
+    machine = new VeriaMachine(roms[screens], { nvram, onNvramWrite: saveNvramSoon });
     term.reset();
     machine.sioB.onTx = b => term.write([b]);
     machine.ssioB.onTx = printerByte;
@@ -187,7 +194,7 @@
       `<span>${T('st_par', 'Παράμετροι Κεντρικού')}</span><b>K=${(p.KAPPA / 16).toFixed(2)} · Q_DEAD=${p.Q_DEAD} · SLACK=${p.SLACK} · W_20=${p.W_20} · RUNCON=${p.RUNCON}′</b>` +
       `<span>${T('st_fr', 'Πλαίσια')}</span><b>${T('st_rx', 'λήψη')} ${rtu.stats.rx} · ${T('st_tx', 'αποστολή')} ${rtu.stats.tx} · ${T('st_crc', 'CRC λάθη')} ${rtu.stats.crcErr} · ${T('st_params', 'παράμετροι')} ${rtu.stats.params}` +
       (rtu.stats.rejected ? ` · <span style="color:var(--amber)">${T('st_rej', 'απορρίφθηκαν')} ${rtu.stats.rejected}</span>` : '') + '</b>';
-    if (EN()) updateGloss();
+    if (EN() && GREEK_SCREENS()) updateGloss();
     $('nvWarn').hidden = machine.nvram.some(v => v !== 0);
     $('qInV').textContent = rtu.qIn + ' m³/s'; $('qDivV').textContent = rtu.qDiv + ' m³/s';
     rtu.gates.forEach((g, i) => {
@@ -234,7 +241,7 @@
   // ---------------- εκτυπωτής: στα αγγλικά, μετάφραση κάτω από κάθε γραμμή
   function renderPaper() {
     const p = $('paper');
-    if (!EN()) p.textContent = paper;
+    if (!EN() || !GREEK_SCREENS()) p.textContent = paper;
     else {
       const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
       p.innerHTML = paper.split('\n').map(l => {
@@ -256,6 +263,19 @@
       ? found.map(f => `<span class="gr">${esc(f.g)}</span><span>${esc(f.e)}</span>`).join('')
       : `<span></span><span class="muted">${I18N.ui.glossEmpty}</span>`;
   }
+  function screensLabel() {
+    const b = $('btnScreens');
+    b.hidden = !roms.en;
+    b.textContent = screens === 'en' ? T('scrEn', 'Οθόνες: αγγλικά') : T('scrEl', 'Οθόνες: ελληνικά (πρωτότυπο)');
+    b.title = T('scrT', 'Ποια EPROM τρέχει: η αυθεντική ελληνική ή ο ίδιος κώδικας του 1989 με μεταφρασμένα μόνο τα μηνύματα (επανεκκινεί τον Κεντρικό)');
+    b.classList.toggle('on', screens === 'en');
+  }
+  $('btnScreens').onclick = () => {
+    screens = screens === 'en' ? 'el' : 'en';
+    try { localStorage.setItem('veria-screens', screens); } catch (e) { /* */ }
+    paper += '\n';
+    powerOn(); applyLang(); crt.focus();
+  };
   function lineLabel() {
     const b = $('btnLine');
     b.classList.toggle('on', rtu.online); b.classList.toggle('warn', !rtu.online);
@@ -273,10 +293,11 @@
       el.title = EN() ? I18N.ui[el.dataset.i18nTitle] : el.dataset.elTitle;
     });
     $('btnLang').textContent = EN() ? 'ΕΛ' : 'EN';
-    $('glossBox').hidden = !EN(); glossLast = '';
+    $('glossBox').hidden = !(EN() && GREEK_SCREENS()); glossLast = '';
     $('focusHint').textContent = document.activeElement === crt ? T('focusOn', 'πληκτρολόγιο ενεργό') : T('focusIdle', 'κάντε κλικ εδώ για πληκτρολόγηση');
     buildGateUI(); buildFaultUI(); lineLabel(); renderPaper();
-    if (EN()) updateGloss();
+    screensLabel();
+    if (EN() && GREEK_SCREENS()) updateGloss();
   }
   $('btnLang').onclick = () => {
     lang = EN() ? 'el' : 'en';

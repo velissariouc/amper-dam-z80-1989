@@ -16,7 +16,56 @@ import re
 import sys
 
 SRC = pathlib.Path(__file__).resolve().parent.parent
-DST = pathlib.Path(__file__).resolve().parent / 'build'
+LANG = sys.argv[sys.argv.index('--lang') + 1] if '--lang' in sys.argv else 'el'
+DST = pathlib.Path(__file__).resolve().parent / ('build' if LANG == 'el' else f'build-{LANG}')
+
+# ------------------------------------------------------------------ αγγλική EPROM (--lang en)
+# Αλλάζουν ΜΟΝΟ τα κείμενα (με ίδιο μήκος) και οι λίγες συγκρίσεις που εξαρτώνται από αυτά (en_strings.py).
+
+
+def literals(line: str):
+    """(αρχή, τέλος) των '...' μιας γραμμής πριν από το σχόλιο· το ';' μέσα σε εισαγωγικά δεν είναι σχόλιο."""
+    out, i = [], 0
+    while i < len(line):
+        c = line[i]
+        if c == ';':
+            break
+        if c == "'":
+            j = line.find("'", i + 1)
+            if j < 0:
+                break
+            out.append((i + 1, j))
+            i = j + 1
+            continue
+        i += 1
+    return out
+
+
+def fit(orig: str, tr: str) -> str:
+    """Η μετάφραση στο ίδιο ακριβώς μήκος με το πρωτότυπο."""
+    if re.search(r"[a-z';]", tr):
+        raise SystemExit(f'Μη επιτρεπτοί χαρακτήρες (πεζά, \' ή ;) στη μετάφραση: {tr!r}')
+    if len(tr) > len(orig):
+        raise SystemExit(f'Μεγαλύτερη από το πρωτότυπο ({len(tr)} > {len(orig)}): {tr!r}  <-  {orig!r}')
+    if orig.endswith('#'):
+        if not tr.endswith('#') or len(tr) != len(orig):
+            raise SystemExit(f'Πρέπει να τελειώνει σε # με ίδιο μήκος: {tr!r}')
+        return tr
+    pad = '.' if orig.rstrip().endswith('..') else ' '
+    if pad == ' ' and re.search(r'[:=]\s*$', orig):      # ακολουθεί τιμή: στοίχιση δεξιά, κολλητά στην τιμή
+        return ' ' * (len(orig) - len(tr)) + tr
+    return tr + pad * (len(orig) - len(tr))
+
+
+def translate_line(line: str, table: dict, used: set, missing: set) -> str:
+    for a, b in reversed(literals(line)):
+        s = line[a:b]
+        if s in table:
+            line = line[:a] + fit(s, table[s]) + line[b:]
+            used.add(s)
+        elif re.search(r'[a-x]', s) and len(re.sub(r'[^A-Za-z]', '', s)) >= 3:
+            missing.add(s)
+    return line
 
 DIRECTIVES = {'GLOBAL', 'PUBLIC', 'ENTRY', 'EXT', 'EXTRN', 'EXTERNAL', 'INCLUDE', 'CSEG', 'DSEG',
               'ASEG', 'END', 'ORG', 'IF', 'IFE', 'IFB', 'IFNB', 'IFDEF', 'IFNDEF', 'ELSE', 'ENDIF',
@@ -114,8 +163,23 @@ def main() -> None:
     files = list(SRC.glob('*.MAC')) + list(SRC.glob('*.ASM'))
     texts = {f: f.read_bytes().split(b'\x1a', 1)[0].decode('cp437').replace('\r\n', '\n') for f in files}
     absnames = absolute_exports(texts)
+    table, patches, used, missing, patched = {}, [], set(), set(), 0
+    if LANG == 'en':
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+        import en_strings
+        table, patches = en_strings.T, en_strings.CODE_PATCHES
     for f, text in texts.items():
         lines = [strip_ext(convert_line(l), absnames) for l in text.split('\n')]
+        if table and f.name.upper() not in ('DAMSYS.MAC', 'SYSINI.MAC', 'SYSRAM.MAC', 'SYSLEV.MAC',
+                                            'USEINI.MAC', 'CRXCHR.MAC', 'CTXCHR.MAC', 'BINBCD.MAC'):
+            lines = [translate_line(l, table, used, missing) for l in lines]
+            joined = '\r\n'.join(lines)
+            for fname, old, new in patches:
+                if fname.upper() == f.name.upper():
+                    if joined.count(old) != 1:
+                        raise SystemExit(f'Η αλλαγή κώδικα δεν βρέθηκε ακριβώς μία φορά στο {fname}: {old!r}')
+                    joined = joined.replace(old, new); patched += 1
+            lines = joined.split('\r\n')
         if f.name.upper() != 'EQUS.MAC' and f.suffix.upper() == '.MAC' and f.name.upper() != 'M-SCRN.MAC':
             # Οι εξαγόμενες σταθερές ορίζονται τοπικά στο τέλος, αν το module δεν τις ορίζει ήδη.
             end = next((i for i in range(len(lines) - 1, -1, -1)
@@ -127,6 +191,13 @@ def main() -> None:
         (DST / f.name).write_bytes('\r\n'.join(lines).encode('cp437'))
     print(f'{len(files)} αρχεία -> {DST}; σταθερές αντί για EXT: ' +
           ', '.join(f'{n}={v:X}h' for n, v in sorted(absnames.items())))
+    if table:
+        print(f'αγγλικά: {len(used)} κείμενα μεταφράστηκαν, {patched}/{len(patches)} αλλαγές κώδικα')
+        unused = set(table) - used
+        if unused:
+            print('ΠΡΟΣΟΧΗ, αχρησιμοποίητες μεταφράσεις:', sorted(unused))
+        if missing:
+            print('ΠΡΟΣΟΧΗ, χωρίς μετάφραση:', sorted(missing))
 
 
 if __name__ == '__main__':

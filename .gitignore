@@ -7,3 +7,4 @@ Microsoft M80 Manual.pdf
 emu/build/
 __pycache__/
 *.html.tmp
+emu/build-en/

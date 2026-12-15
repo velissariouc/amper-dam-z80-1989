@@ -43,7 +43,9 @@ def read_sym(path: pathlib.Path) -> dict:
 
 def main() -> None:
     sys.stdout.reconfigure(encoding='utf-8')
-    mem, lo, hi = read_hex(BUILD / 'veria.hex')
+    lang = sys.argv[1] if len(sys.argv) > 1 else 'el'      # python hex2js.py [en]
+    build = BUILD if lang == 'el' else HERE / f'build-{lang}'
+    mem, lo, hi = read_hex(build / 'veria.hex')
     ranges = sorted(mem)
     regions, start = [], ranges[0]
     for a, b in zip(ranges, ranges[1:] + [None]):
@@ -53,11 +55,11 @@ def main() -> None:
     print('Περιοχές με δεδομένα:', ', '.join(f'{s:04X}-{e:04X}' for s, e in regions))
     rom_end = max(a for a in mem if a < 0x8000) + 1
     rom = bytes(mem.get(a, 0xFF) for a in range(rom_end))
-    syms = read_sym(BUILD / 'veria.sym')
-    out = HERE / 'web' / 'rom.js'
+    syms = read_sym(build / 'veria.sym')
+    out = HERE / 'web' / ('rom.js' if lang == 'el' else f'rom-{lang}.js')
     out.parent.mkdir(exist_ok=True)
     out.write_text('// Παράγεται από hex2js.py — μην το αλλάζετε με το χέρι\n'
-                   f'window.VERIA_ROM = {{ base64: "{base64.b64encode(rom).decode()}",\n'
+                   f'window.VERIA_ROM{"" if lang == "el" else "_" + lang.upper()} = {{ base64: "{base64.b64encode(rom).decode()}",\n'
                    f'  symbols: {json.dumps(syms, sort_keys=True)} }};\n', encoding='utf-8')
     print(f'ROM 0000-{rom_end - 1:04X} ({rom_end} bytes), {len(syms)} σύμβολα -> {out}')
 

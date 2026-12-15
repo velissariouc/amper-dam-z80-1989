@@ -5,9 +5,12 @@ Central Computer, Z80 assembly, AMPER S.A., 1988–1989**
 
 ▶ **[Try it in your browser](https://velissariouc.github.io/amper-dam-z80-1989/emu/web/?lang=en)**: the original
 1989 code runs on an emulated AMPER card rack, with a VT100 terminal (Greek ELOT 927 character set), an event
-printer and a simulated Local computer at the dam. The page has an English mode (button **EN/ΕΛ**). The terminal
-stays authentic Greek, but a panel beside it translates whatever the program shows, and every printer line is
-translated underneath.
+printer and a simulated Local computer at the dam. The page has an English mode (button **EN/ΕΛ**).
+
+In English mode the terminal runs an **English build of the same 1989 code**: only the program's messages were
+translated, each one padded to exactly the original length, so every routine sits at the same address and the EPROM
+is byte-for-byte the same size (emu/en_strings.py). The button **Screens** switches to the authentic Greek EPROM;
+then a panel translates whatever the screen shows and every printer line is translated underneath.
 
 [Ελληνικά](README.md)
 

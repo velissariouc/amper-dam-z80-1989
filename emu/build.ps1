@@ -1,10 +1,10 @@
 ﻿# Μετάφραση του Κεντρικού (τρέχουσα έκδοση 3/1989) με zmac + σύνδεση με ld80.
 # Χρήση:  powershell -File build.ps1 -Tools <φάκελος με zmac\zmac.exe και ld80\ld80.exe>
-param([string]$Tools = "$PSScriptRoot\tools")
+param([string]$Tools = "$PSScriptRoot\tools", [string]$Lang = "el")
 $ErrorActionPreference = 'Continue'
 $zmac = "$Tools\zmac\zmac.exe"; $ld80 = "$Tools\ld80\ld80.exe"
-python "$PSScriptRoot\m80conv.py"
-$b = "$PSScriptRoot\build"
+python "$PSScriptRoot\m80conv.py" --lang $Lang
+$b = if ($Lang -eq "el") { "$PSScriptRoot\build" } else { "$PSScriptRoot\build-$Lang" }
 Push-Location $b
 $modules = 'DAMC','INI','RAM','LEV','USE','CRX','CTX','MAN','PARAME','M6','P','REFRES','SCREEN','CONS'
 $fail = 0
